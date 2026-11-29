@@ -33,6 +33,15 @@ namespace GameVault.Core.Tests
             var za = SwitchPresets.Values(SwitchPresets.For("0100F43008C44000")!, null);
             Assert.Equal("2", za["Renderer/dyna_state"]);
             Assert.Equal("false", za["Renderer/vertex_input_dynamic_state"]);
+            Assert.Equal("1", za["Renderer/gpu_accuracy"]);
+            Assert.Equal("1", za["Renderer/vram_usage_mode"]);
+            // Android: not the extended dynamic state (its Eden keeps it off for the phones' drivers), the rest yes
+            string json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GameVault.Core", "Retro", "switch-presets.json"));
+            var onPhone = SwitchPresets.Values(SwitchPresets.Parse(json, onAndroid: true).First(p => p.TitleIds.Contains("0100F43008C44000")), null);
+            Assert.False(onPhone.ContainsKey("Renderer/dyna_state"));
+            Assert.False(onPhone.ContainsKey("Renderer/vertex_input_dynamic_state"));
+            Assert.Equal("1", onPhone["Renderer/gpu_accuracy"]);
+            Assert.Equal("1", onPhone["Renderer/vram_usage_mode"]);
         }
 
         [Fact]

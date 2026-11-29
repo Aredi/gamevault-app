@@ -48,8 +48,9 @@ namespace GameVault.Core.Retro
         public static IReadOnlyList<SwitchPreset> All => all.Value;
 
         /// <summary>The presets of a JSON list; the settings that are not allowed (a key, a value) left out.</summary>
-        public static IReadOnlyList<SwitchPreset> Parse(string json)
+        public static IReadOnlyList<SwitchPreset> Parse(string json, bool? onAndroid = null)
         {
+            bool android = onAndroid ?? OperatingSystem.IsAndroid();
             var presets = new List<SwitchPreset>();
             foreach (JsonNode? node in JsonNode.Parse(json) as JsonArray ?? new JsonArray())
             {
@@ -58,6 +59,8 @@ namespace GameVault.Core.Retro
                 var ids = (item["titleIds"] as JsonArray ?? new JsonArray()).Select(i => i?.GetValue<string>().Trim().ToUpperInvariant())
                     .OfType<string>().Where(i => i.Length == 16 && i.All(Uri.IsHexDigit)).ToList();
                 var settings = (item["settings"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+                    // A setting for the computer's Eden or Android's only ("platform"): their defaults and drivers differ
+                    .Where(s => Text(s, "platform") switch { "computer" => !android, "android" => android, _ => true })
                     .Select(s => new SwitchPresetSetting(Text(s, "section"), Text(s, "key"), Text(s, "value").ToLowerInvariant(), Text(s, "why")))
                     .Where(s => Allowed.TryGetValue($"{s.Section}/{s.Key}", out string[]? values) && values.Contains(s.Value))
                     .GroupBy(s => s.Key).Select(g => g.Last()).ToList();

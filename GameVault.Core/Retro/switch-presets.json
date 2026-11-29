@@ -156,13 +156,27 @@
     "section": "Renderer",
     "key": "dyna_state",
     "value": "2",
-    "why": "Extended dynamic state off freezes it at startup; EDS2 with vertex input dynamic state off renders it right"
+    "why": "Extended dynamic state off freezes it at startup; EDS2 with vertex input dynamic state off renders it right (Android's Eden has both off already: its phone drivers)",
+    "platform": "computer"
    },
    {
     "section": "Renderer",
     "key": "vertex_input_dynamic_state",
     "value": "false",
-    "why": "On (Eden's default on a computer), textures flicker from the train station on, then the picture turns to flashing colors"
+    "why": "On (Eden's default on a computer), textures flicker from the train station on, then the picture turns to flashing colors (Android's Eden has both off already: its phone drivers)",
+    "platform": "computer"
+   },
+   {
+    "section": "Renderer",
+    "key": "gpu_accuracy",
+    "value": "1",
+    "why": "Game Freak's engine: at Normal accuracy (Eden's default on Android) distant models and textures flicker; High fixes it (Scarlet/Violet, the same engine)"
+   },
+   {
+    "section": "Renderer",
+    "key": "vram_usage_mode",
+    "value": "1",
+    "why": "Conservative empties the video memory as soon as it fills: textures vanish and come back a few seconds later"
    },
    {
     "section": "Renderer",
@@ -177,7 +191,8 @@
    "https://github.com/eden-emulator/Issue-Reports/issues/139",
    "https://github.com/eden-emulator/Issue-Reports/issues/481",
    "https://github.com/eden-emulator/Issue-Reports/issues/794",
-   "https://dtptips.com/?p=25545"
+   "https://dtptips.com/?p=25545",
+   "https://yuzu-mirror.github.io/entry/yuzu-progress-report-aug-2023"
   ]
  },
  {
