@@ -97,6 +97,10 @@ namespace gamevault.ViewModels
             }
         }
         /// <summary>Played in RetroArch: its page opens Régler mes touches.</summary>
+        /// <summary>The Switch game's best known settings, said simply; null: none (or turned off in Settings > Retro).</summary>
+        public string? PresetSummary => Game.Platform.System.IsEden && Helper.SwitchPresetsService.Enabled
+            && Helper.SwitchPresetsService.PresetOf(Game) is GameVault.Core.Retro.SwitchPreset preset ? Helper.SwitchPresetsService.Describe(preset) : null;
+
         public bool HasControls => GameVault.Core.Retro.RetroKeyboard.Of(Game.Platform.Slug).Length > 0;
         /// <summary>What it is played with: its controller (a console with several), and the buttons set for its console.</summary>
         public string ControlsSummary

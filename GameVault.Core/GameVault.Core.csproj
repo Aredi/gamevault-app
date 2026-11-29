@@ -15,6 +15,7 @@
 
 	<ItemGroup>
 		<EmbeddedResource Include="CloudSaves/steam-emulators.json" LogicalName="GameVault.Core.CloudSaves.steam-emulators.json" />
+		<EmbeddedResource Include="Retro/switch-presets.json" LogicalName="GameVault.Core.Retro.switch-presets.json" />
 	</ItemGroup>
 
 	<ItemGroup>

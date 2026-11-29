@@ -113,6 +113,9 @@
                 <TextBlock x:Name="uiQuickResumeNote" Classes="muted" FontSize="12.5" TextWrapping="Wrap" Margin="28,0,0,10" />
                 <CheckBox x:Name="uiRunAhead" Content="{l:T 'Reduce the gamepad lag (run-ahead)'}" IsCheckedChanged="RunAhead_Changed" />
                 <TextBlock x:Name="uiRunAheadNote" Classes="muted" FontSize="12.5" TextWrapping="Wrap" Margin="28,0,0,0" />
+                <CheckBox x:Name="uiSwitchPresets" Content="{l:T 'Set up each Switch game at its best'}" IsCheckedChanged="SwitchPresets_Changed" Margin="0,10,0,0" />
+                <TextBlock Classes="muted" FontSize="12.5" TextWrapping="Wrap" Margin="28,0,0,0"
+                           Text="{l:T 'The settings known to fix each game\&#x27;s glitches and slowness, given to Eden before it starts. A game you set up yourself in Eden keeps your settings.'}" />
             </StackPanel>
 
             <StackPanel Classes="section">

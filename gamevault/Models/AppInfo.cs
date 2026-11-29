@@ -99,6 +99,8 @@ namespace gamevault.Models
         //RetroAchievements (profileconfig): the account's name and token, never its password
         RetroAchievementsUser,
         RetroAchievementsToken,
+        //Each Switch game set up with its best known settings before it starts (profileconfig): "0" off, else on
+        SwitchPresets,
         //Retro consoles shown with the CRT look (profileconfig): "nes,snes"
         RetroCrtSystems,
         //Definition of the 3D consoles (profileconfig): "dolphin=2;eden=1"

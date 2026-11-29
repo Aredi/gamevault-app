@@ -309,6 +309,11 @@
                                 <ComboBox x:Name="uiLanguage" MinWidth="170" MinHeight="30" ItemsSource="{Binding LanguageOptions}" SelectedIndex="{Binding LanguageIndex}"
                                           ToolTip.Tip="{l:T 'The language of the console the game starts in; a game without it keeps its own'}" />
                             </StackPanel>
+                            <!-- A Switch game's best known settings, given before it starts (Settings > Retro) -->
+                            <StackPanel Classes="stat" IsVisible="{Binding PresetSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                <TextBlock Classes="label" Text="{l:T 'SET UP FOR THIS GAME'}" />
+                                <TextBlock Text="{Binding PresetSummary}" Classes="muted" FontSize="12" TextWrapping="Wrap" MaxWidth="300" />
+                            </StackPanel>
                             <!-- The emulator an administrator gives the game instead of its console's (admin console > Server) -->
                             <StackPanel x:Name="uiEmulatorAdmin" Classes="stat" IsVisible="False">
                                 <TextBlock Classes="label" Text="{l:T 'EMULATOR (ADMINISTRATOR)'}" />

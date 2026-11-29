@@ -1,0 +1,379 @@
+[
+ {
+  "game": "Bayonetta 3",
+  "titleIds": [
+   "01004A4010FEA000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "accelerate_astc",
+    "value": "2",
+    "why": "Heavy ASTC textures stutter on CPU and GPU decoding; decoded in the background, much smoother (and the sound stays in sync)"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "",
+  "sources": [
+   "https://yuzu-mirror.github.io/entry/yuzu-progress-report-feb-2023"
+  ]
+ },
+ {
+  "game": "Kirby and the Forgotten Land",
+  "titleIds": [
+   "01004D300C5AE000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "gpu_accuracy",
+    "value": "0",
+    "why": "Normal accuracy is enough"
+   },
+   {
+    "section": "Renderer",
+    "key": "use_asynchronous_shaders",
+    "value": "true",
+    "why": "Reduces shader stutter"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "",
+  "sources": [
+   "https://eggnsemulator.net/kirby-forgotten-land-android-emulation-guide-2026/"
+  ]
+ },
+ {
+  "game": "Luigi's Mansion 3",
+  "titleIds": [
+   "0100DCA0064A6000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "use_asynchronous_shaders",
+    "value": "true",
+    "why": "Async shaders give stable frame rates on Vulkan"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "",
+  "sources": [
+   "https://yuzu-mirror.github.io/game/luigis-mansion-3"
+  ]
+ },
+ {
+  "game": "Mario Kart 8 Deluxe",
+  "titleIds": [
+   "0100152000022000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "use_vsync",
+    "value": "1",
+    "why": "FIFO and FIFO relaxed crash at the track-change loading screen; Mailbox avoids it"
+   },
+   {
+    "section": "Renderer",
+    "key": "accelerate_astc",
+    "value": "1",
+    "why": "CPU-asynchronous ASTC decoding crashes it"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "Needs the firmware (Mii data).",
+  "sources": [
+   "https://github.com/eden-emulator/Issue-Reports/issues/432",
+   "https://github.com/eden-emulator/Issue-Reports/issues/685"
+  ]
+ },
+ {
+  "game": "Metroid Prime Remastered",
+  "titleIds": [
+   "010012101468C000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "accelerate_astc",
+    "value": "2",
+    "why": "Large ASTC textures stutter when decoded; decoded in the background, play stays smooth"
+   },
+   {
+    "section": "Renderer",
+    "key": "vram_usage_mode",
+    "value": "1",
+    "why": "Aggressive video memory reported as a steady 60 fps without crashes"
+   },
+   {
+    "section": "Renderer",
+    "key": "use_asynchronous_shaders",
+    "value": "true",
+    "why": "Smooth play without shader stutter"
+   },
+   {
+    "section": "Renderer",
+    "key": "use_disk_shader_cache",
+    "value": "true",
+    "why": "Shaders kept once built"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "Use recent console keys (firmware 21).",
+  "sources": [
+   "https://yuzu-mirror.github.io/entry/yuzu-progress-report-feb-2023",
+   "https://github.com/eden-emulator/Issue-Reports/issues/246",
+   "https://whatstevedid.com/metroid-prime-remastered-on-the-retroid-pocket-flip-2-eden-settings/"
+  ]
+ },
+ {
+  "game": "Pokémon Legends: Arceus",
+  "titleIds": [
+   "01001F5010DFA000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "gpu_accuracy",
+    "value": "0",
+    "why": "Playable at Normal without vertex explosions, faster"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "",
+  "sources": [
+   "https://yuzu-mirror.github.io/entry/yuzu-progress-report-nov-2022"
+  ]
+ },
+ {
+  "game": "Pokémon Legends: Z-A",
+  "titleIds": [
+   "0100F43008C44000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "dyna_state",
+    "value": "2",
+    "why": "Extended dynamic state off freezes it at startup; EDS2 with vertex input dynamic state off renders it right"
+   },
+   {
+    "section": "Renderer",
+    "key": "vertex_input_dynamic_state",
+    "value": "false",
+    "why": "On (Eden's default on a computer), textures flicker from the train station on, then the picture turns to flashing colors"
+   },
+   {
+    "section": "Renderer",
+    "key": "use_disk_shader_cache",
+    "value": "true",
+    "why": "Recommended by an Eden guide"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "Intel Arc: objects flash and deform over a long session (Eden issue 794), no setting fixes it yet: restart the game.",
+  "sources": [
+   "https://github.com/eden-emulator/Issue-Reports/issues/139",
+   "https://github.com/eden-emulator/Issue-Reports/issues/481",
+   "https://github.com/eden-emulator/Issue-Reports/issues/794",
+   "https://dtptips.com/?p=25545"
+  ]
+ },
+ {
+  "game": "Pokémon Scarlet / Violet",
+  "titleIds": [
+   "0100A3D008C5C000",
+   "01008F6008C5E000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "gpu_accuracy",
+    "value": "1",
+    "why": "High fixes level-of-detail flickering, trees and models"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "Very CPU-heavy.",
+  "sources": [
+   "https://yuzu-mirror.github.io/entry/yuzu-progress-report-aug-2023"
+  ]
+ },
+ {
+  "game": "Pokémon Sword / Shield",
+  "titleIds": [
+   "0100ABF008968000",
+   "01008DB008C2C000"
+  ],
+  "settings": [
+   {
+    "section": "System",
+    "key": "use_docked_mode",
+    "value": "1",
+    "why": "Docked mode recommended"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "",
+  "sources": [
+   "https://yuzu-mirror.github.io/game/pokemon-sword",
+   "https://yuzu-mirror.github.io/game/pokemon-shield"
+  ]
+ },
+ {
+  "game": "Splatoon 3",
+  "titleIds": [
+   "0100C2500FC20000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "use_asynchronous_shaders",
+    "value": "false",
+    "why": "Ink is counted from the drawn pixels; async shaders make your ink count as the enemy's"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "Online play does not work.",
+  "sources": [
+   "https://yuzu-mirror.github.io/game/splatoon-2",
+   "https://github.com/eden-emulator/Issue-Reports/issues/135"
+  ]
+ },
+ {
+  "game": "Super Mario Odyssey",
+  "titleIds": [
+   "0100000000010000"
+  ],
+  "settings": [
+   {
+    "section": "System",
+    "key": "use_docked_mode",
+    "value": "1",
+    "why": "Docked mode recommended"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "Avoid SMAA.",
+  "sources": [
+   "https://yuzu-mirror.github.io/game/super-mario-odyssey",
+   "https://github.com/eden-emulator/Issue-Reports/issues/361"
+  ]
+ },
+ {
+  "game": "Super Smash Bros. Ultimate",
+  "titleIds": [
+   "01006A800016E000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "use_asynchronous_shaders",
+    "value": "true",
+    "why": "Reduces the heavy first-time shader stutter"
+   },
+   {
+    "section": "Renderer",
+    "key": "use_disk_shader_cache",
+    "value": "true",
+    "why": "Separate shader sets for 1-4 and 5-8 players, kept once built"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "",
+  "sources": [
+   "https://yuzu-mirror.github.io/game/super-smash-bros-ultimate"
+  ]
+ },
+ {
+  "game": "The Legend of Zelda: Tears of the Kingdom",
+  "titleIds": [
+   "0100F2C0115B6000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "gpu_accuracy",
+    "value": "0",
+    "why": "Normal accuracy is safe for this game; High costs 15-25% performance"
+   },
+   {
+    "section": "Renderer",
+    "key": "accelerate_astc",
+    "value": "1",
+    "why": "Heavy ASTC use; asynchronous CPU ASTC decoding crashes it"
+   },
+   {
+    "section": "Renderer",
+    "key": "use_asynchronous_shaders",
+    "value": "false",
+    "why": "Async shader building breaks weapon icons and autobuild images"
+   },
+   {
+    "section": "Renderer",
+    "key": "use_vsync",
+    "value": "1",
+    "why": "FIFO and FIFO relaxed crash it; Mailbox works"
+   },
+   {
+    "section": "Renderer",
+    "key": "use_reactive_flushing",
+    "value": "true",
+    "why": "Recommended by an Eden Android guide"
+   }
+  ],
+  "maxResolution": 2,
+  "notes": "VRAM-hungry: 2x needs about 8 GB of VRAM.",
+  "sources": [
+   "https://yuzu-mirror.github.io/entry/yuzu-progress-report-may-2023",
+   "https://github.com/eden-emulator/Issue-Reports/issues/432",
+   "https://eggnsemulator.net/zelda-tears-of-kingdom-android-emulation-best-settings/"
+  ]
+ },
+ {
+  "game": "Xenoblade Chronicles 3",
+  "titleIds": [
+   "010074F013262000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "gpu_accuracy",
+    "value": "1",
+    "why": "High fixes glow particles, the Flame Clock and eyebrows"
+   },
+   {
+    "section": "Renderer",
+    "key": "use_asynchronous_shaders",
+    "value": "false",
+    "why": "Glow particles render correctly only without async shaders"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "Save often: long sessions may crash.",
+  "sources": [
+   "https://yuzu-mirror.github.io/entry/yuzu-progress-report-aug-2023",
+   "https://yuzu-mirror.github.io/game/xenoblade-chronicles-3"
+  ]
+ },
+ {
+  "game": "Xenoblade Chronicles: Definitive Edition",
+  "titleIds": [
+   "0100FF500E34A000"
+  ],
+  "settings": [
+   {
+    "section": "Renderer",
+    "key": "gpu_accuracy",
+    "value": "1",
+    "why": "High recommended"
+   }
+  ],
+  "maxResolution": null,
+  "notes": "",
+  "sources": [
+   "https://yuzu-mirror.github.io/game/xenoblade-chronicles-definitive-edition"
+  ]
+ }
+]

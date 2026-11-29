@@ -22,6 +22,9 @@ namespace gamevault.Helper
         public override Process Launch(string player, string launchFile, string language)
         {
             PrepareLaunch();
+            // The game's best known settings (its own in Eden, the global ones kept)
+            SwitchPresetsService.Apply(Path.Combine(Layout.UserDirectory, "config"), launchFile, Path.Combine(Layout.KeysDirectory, SwitchLayout.KeysFile),
+                RetroArchManager.Resolutions.TryGetValue(Core, out int scale) ? scale : null);
             byte[]? existing = File.Exists(Layout.ProfilesFile) ? File.ReadAllBytes(Layout.ProfilesFile) : null;
             Directory.CreateDirectory(Path.GetDirectoryName(Layout.ProfilesFile)!);
             File.WriteAllBytes(Layout.ProfilesFile, SwitchLayout.Profiles(existing, player, LoginManager.Instance.GetCurrentUser()?.Username ?? "Player"));
