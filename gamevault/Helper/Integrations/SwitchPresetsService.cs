@@ -50,9 +50,7 @@ namespace gamevault.Helper
             if (SwitchPresets.For(id) is SwitchPreset byId)
                 return byId;
             string name = Simple(game.Name);
-            return SwitchPresets.All.FirstOrDefault(p => p.Game.Split('/').Any(n => Simple(n) == name)
-                // "Pokémon Scarlet / Violet": "Pokémon Violet" too
-                || (p.Game.Contains('/') && Simple(p.Game[..p.Game.LastIndexOf(' ', p.Game.IndexOf('/'))] + " " + p.Game[(p.Game.IndexOf('/') + 1)..]) == name));
+            return SwitchPresets.All.FirstOrDefault(p => p.Names.Any(n => Simple(n) == name));
         }
 
         private static string Simple(string name) => new string(name.Normalize(System.Text.NormalizationForm.FormD)

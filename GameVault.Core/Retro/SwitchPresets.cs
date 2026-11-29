@@ -10,7 +10,11 @@ namespace GameVault.Core.Retro
     /// A Switch game's best known settings (gathered from the emulators' players: fixes for its glitches, crashes and
     /// slowness), by its title ids; <paramref name="MaxResolution"/>: the highest definition worth asking of it.
     /// </summary>
-    public sealed record SwitchPreset(string Game, IReadOnlyList<string> TitleIds, IReadOnlyList<SwitchPresetSetting> Settings, int? MaxResolution, string? Notes, IReadOnlyList<string> Sources);
+    /// <param name="Names">The names it is known by (its game's, else "names": "Pokémon Scarlet", "Pokémon Violet").</param>
+    public sealed record SwitchPreset(string Game, IReadOnlyList<string> TitleIds, IReadOnlyList<SwitchPresetSetting> Settings, int? MaxResolution, string? Notes, IReadOnlyList<string> Sources)
+    {
+        public IReadOnlyList<string> Names { get; init; } = new[] { Game };
+    }
 
     /// <summary>
     /// The Switch games' presets (switch-presets.json, kept with the client), written as Eden's per-game settings
@@ -68,7 +72,10 @@ namespace GameVault.Core.Retro
                 if (ids.Count == 0 || (settings.Count == 0 && max == null))
                     continue;
                 presets.Add(new SwitchPreset(Text(item, "game"), ids, settings, max, item["notes"]?.GetValue<string>(),
-                    (item["sources"] as JsonArray ?? new JsonArray()).Select(s => s?.GetValue<string>()).OfType<string>().ToList()));
+                    (item["sources"] as JsonArray ?? new JsonArray()).Select(s => s?.GetValue<string>()).OfType<string>().ToList())
+                {
+                    Names = (item["names"] as JsonArray)?.Select(n => n?.GetValue<string>()).OfType<string>().ToList() is { Count: > 0 } names ? names : new[] { Text(item, "game") },
+                });
             }
             return presets;
         }

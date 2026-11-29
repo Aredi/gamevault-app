@@ -29,6 +29,8 @@ namespace GameVault.UiTests
                 // Found by its name too (not installed: no file to read its id from)
                 var byName = new RetroGame { Id = 803, Name = "Mario Kart 8 Deluxe", FileName = "mk8.xci", Platform = platform };
                 Assert.NotNull(new RetroGameViewModel(byName).PresetSummary);
+                // Each of a preset's games: Pokémon Violet, not only Scarlet
+                Assert.NotNull(new RetroGameViewModel(new RetroGame { Id = 804, Name = "Pokémon Violet", FileName = "v.xci", Platform = platform }).PresetSummary);
 
                 SwitchPresetsService.Enabled = false;
                 Assert.Null(new RetroGameViewModel(za).PresetSummary);

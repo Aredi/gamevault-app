@@ -213,6 +213,10 @@
   "notes": "Very CPU-heavy.",
   "sources": [
    "https://yuzu-mirror.github.io/entry/yuzu-progress-report-aug-2023"
+  ],
+  "names": [
+   "Pokémon Scarlet",
+   "Pokémon Violet"
   ]
  },
  {
@@ -234,6 +238,10 @@
   "sources": [
    "https://yuzu-mirror.github.io/game/pokemon-sword",
    "https://yuzu-mirror.github.io/game/pokemon-shield"
+  ],
+  "names": [
+   "Pokémon Sword",
+   "Pokémon Shield"
   ]
  },
  {
