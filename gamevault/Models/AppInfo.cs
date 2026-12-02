@@ -153,7 +153,9 @@ namespace gamevault.Models
         //"0": the files of a game are not checked after its installation (an antivirus took some away)
         CheckRemovedFiles,
         //A game's cloud save last restored here: its upload time, by the server's clock (this PC's may be late)
-        LastCloudSeen
+        LastCloudSeen,
+        //"Resume on another device": the last game put aside here (Resume.Session.Key)
+        ResumeDismissed
     }
     public static class Globals
     {

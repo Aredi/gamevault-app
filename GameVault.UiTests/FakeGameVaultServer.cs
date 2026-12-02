@@ -116,6 +116,15 @@ namespace GameVault.UiTests
         public ConcurrentDictionary<string, string> RemoteDevices { get; } = new();
         public ConcurrentDictionary<string, RemoteInstall> RemoteInstalls { get; } = new();
         public sealed record RemoteInstall(int GameId, string Title, string DeviceId, string Status = "pending", string? Message = null);
+        /// <summary>"Resume on another device": the last game the service tells (an object as JSON), what the client said, the takeovers.</summary>
+        public string? ResumeSession { get; set; }
+        public ConcurrentQueue<string> ResumeSaid { get; } = new();
+        /// <summary>The takeover asked by this client (to its "toDevice"), its status moved on by the test; refused with this error when set.</summary>
+        public Dictionary<string, object?>? ResumeHandoff { get; set; }
+        public string? ResumeRefusal { get; set; }
+        /// <summary>A takeover this device has to do (its id → the asking device's name), and the answers it gave.</summary>
+        public (string Device, string Id, string ToName)? ResumePending { get; set; }
+        public ConcurrentQueue<string> ResumeAnswers { get; } = new();
         /// <summary>The SanctuaryVault service's LAN rooms (the signed-in player is user 1), and the games marked playable in LAN.</summary>
         public ConcurrentDictionary<string, FakeRoom> Rooms { get; } = new();
         /// <summary>The games playable in LAN, with their players when known.</summary>
@@ -1051,6 +1060,46 @@ namespace GameVault.UiTests
                     else
                         response.StatusCode = 204;
                     ChallengeDoneNext = false;
+                }
+                else if (path == "/retro/resume/me" && request.HttpMethod == "PUT")
+                {
+                    ResumeSaid.Enqueue(await new StreamReader(request.InputStream).ReadToEndAsync());
+                    response.StatusCode = 204;
+                }
+                else if (path == "/retro/resume" && request.HttpMethod == "GET")
+                {
+                    byte[] state = Encoding.UTF8.GetBytes($"{{\"session\":{ResumeSession ?? "null"},\"handoff\":{(ResumeHandoff == null ? "null" : JsonSerializer.Serialize(ResumeHandoff))}}}");
+                    response.ContentType = "application/json";
+                    await response.OutputStream.WriteAsync(state);
+                }
+                else if (path == "/retro/resume/handoff" && request.HttpMethod == "POST")
+                {
+                    using JsonDocument handoffAsked = JsonDocument.Parse(await new StreamReader(request.InputStream).ReadToEndAsync());
+                    if (ResumeRefusal != null)
+                    {
+                        response.StatusCode = 409;
+                        await Json(response, new { error = ResumeRefusal });
+                    }
+                    else
+                    {
+                        ResumeHandoff = new() { ["id"] = "h1", ["toDevice"] = handoffAsked.RootElement.GetProperty("deviceId").GetString(), ["toName"] = handoffAsked.RootElement.GetProperty("deviceName").GetString(), ["status"] = "asked" };
+                        await Json(response, ResumeHandoff);
+                    }
+                }
+                else if (path == "/retro/resume/handoff" && request.HttpMethod == "GET")
+                {
+                    if (ResumePending is var (device, id, toName) && request.QueryString["device"] == device)
+                    {
+                        ResumePending = null;
+                        await Json(response, new { id, toName, status = "asked" });
+                    }
+                    else
+                        response.StatusCode = 204;
+                }
+                else if (path.StartsWith("/retro/resume/handoff/", StringComparison.Ordinal) && request.HttpMethod == "PUT")
+                {
+                    ResumeAnswers.Enqueue($"{path[22..]}:{JsonDocument.Parse(await new StreamReader(request.InputStream).ReadToEndAsync()).RootElement.GetProperty("status").GetString()}");
+                    response.StatusCode = 204;
                 }
                 else if (path == "/rooms" && request.HttpMethod == "GET")
                     await Json(response, Rooms.Values.Where(r => r.Public || r.Members.Any(m => m.UserId == 1)).Select(RoomJson).ToArray());

@@ -25,6 +25,7 @@ builder.Services.AddSingleton<ChallengeStore>();
 builder.Services.AddSingleton<RetroPresenceStore>();
 builder.Services.AddSingleton<PlayerStatusStore>();
 builder.Services.AddSingleton<SocialStore>();
+builder.Services.AddSingleton<ResumeStore>();
 builder.Services.AddHttpClient<AdminCheck>(client =>
 {
     client.BaseAddress = new Uri(options.GameVaultUrl.TrimEnd('/') + "/");
@@ -87,6 +88,7 @@ app.MapUploadEndpoints();
 app.MapChatEndpoints();
 app.MapChallengeEndpoints();
 app.MapSocialEndpoints();
+app.MapResumeEndpoints();
 app.Logger.LogInformation("GameVault Uploader {Version}: files in {Files}, profiles in {Profiles}, users checked by {Server}", UploaderOptions.Version, options.FilesDirectory, options.ProfilesDirectory, options.GameVaultUrl);
 _ = app.Services.GetRequiredService<ProfileStore>();// says at once whether profiles are kept
 _ = app.Services.GetRequiredService<SaveStore>();

@@ -363,6 +363,9 @@
                     </Panel>
                 </Border>
 
+                <!-- The retro game left on another device -->
+                <local:ResumeCard x:Name="uiResume" Margin="28,0,28,8" />
+
                 <!-- Continue playing: the installed games -->
                 <local:InstallUserControl x:Name="uiGameInstalls" IsVisible="{Binding ShowInstalledRow}" />
 

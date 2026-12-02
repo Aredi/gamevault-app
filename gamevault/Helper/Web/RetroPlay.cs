@@ -104,6 +104,8 @@ namespace gamevault.Helper
                 // The friends see it in their chat and the community page, as a library game
                 ActivityService.Instance.SetRetroPlaying(game);
                 Raise(Started, game);
+                // The player's other devices offer it, and may take it over while it runs
+                Resume.Started(game, () => Resume.CloseAsync(process));
                 _ = WhenClosedAsync(process, game, before);
             }
             catch (RetroArchManager.MissingBiosException ex)
@@ -213,6 +215,7 @@ namespace gamevault.Helper
             {
                 DateTime started = DateTime.UtcNow;
                 await process.WaitForExitAsync();
+                await Resume.ClosedAsync();
                 Raise(Closed, game);
                 TimeSpan ran = DateTime.UtcNow - started;
                 string? failure = FailureOf(process.ExitCode, ran, StandaloneEmulator.Of(game)?.Name ?? "RetroArch");
@@ -234,6 +237,7 @@ namespace gamevault.Helper
                 await RetroLibrary.RecordPlayAsync(game, (int)Math.Round((DateTime.UtcNow - started).TotalMinutes));
                 game.Status = Loc.T("Sending the saves...");
                 await RetroCloudSaves.SendAsync(game);
+                await Resume.EndedAsync(game);
                 // RomM's "last played", and the achievements RetroArch unlocked
                 if (RommAccount.IsLinked)
                 {
