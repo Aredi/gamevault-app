@@ -505,6 +505,16 @@ namespace GameVault.Uploader.Tests
         }
 
         [Fact]
+        public async Task ThePendingRequestsOfEveryone_AreForTheAdministratorsOnly()
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await Client("user").GetAsync("/game-requests/pending")).StatusCode);
+            Assert.Empty(bot.Received);
+            using JsonDocument pending = JsonDocument.Parse(await Client("admin").GetStringAsync("/game-requests/pending"));
+            Assert.Equal("Hades", pending.RootElement[0].GetProperty("game_name").GetString());
+            Assert.StartsWith("GET /api/requests/pending", bot.Received[0]);
+        }
+
+        [Fact]
         public async Task ADiagnostic_IsReadByTheAdministratorsOnly_AndGoesWhenResolved()
         {
             var player = Client("user");

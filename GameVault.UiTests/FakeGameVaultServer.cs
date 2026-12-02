@@ -789,6 +789,9 @@ namespace GameVault.UiTests
                     response.StatusCode = merged ? 200 : 201;
                     await Json(response, new { result = merged ? "merged" : "created" });
                 }
+                else if (path == "/game-requests/pending")
+                    await Json(response, GameRequests.Where(g => GameRequestStatuses.GetValueOrDefault(g, "pending") == "pending")
+                        .Select((g, i) => new { id = i + 1, game_name = g, platform = "Windows", username = "zoe", details = (string?)null, created_at = "2026-11-20 18:04:12", followers = i }).ToArray());
                 else if (path == "/game-requests")
                     await Json(response, GameRequests.Select((g, i) => new { id = i + 1, game_name = g, status = GameRequestStatuses.GetValueOrDefault(g, "pending") }).ToArray());
                 else if (path == "/remote/devices" && request.HttpMethod == "POST")

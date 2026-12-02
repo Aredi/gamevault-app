@@ -17,6 +17,10 @@ namespace GameVault.Uploader
         public Task<Forwarded> ListAsync(int userId, string username, CancellationToken cancellationToken) =>
             SendAsync(new HttpRequestMessage(HttpMethod.Get, $"api/requests?requester_id={userId}&requester_name={Uri.EscapeDataString(username)}"), cancellationToken);
 
+        /// <summary>Every pending request, oldest first: what the administrators see when they sign in.</summary>
+        public Task<Forwarded> PendingAsync(CancellationToken cancellationToken) =>
+            SendAsync(new HttpRequestMessage(HttpMethod.Get, "api/requests/pending"), cancellationToken);
+
         public Task<Forwarded> AskAsync(int userId, string username, string game, string? details, CancellationToken cancellationToken)
         {
             string body = JsonSerializer.Serialize(new

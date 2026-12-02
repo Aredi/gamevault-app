@@ -208,6 +208,41 @@ namespace GameVault.UiTests
         }
 
         [AvaloniaFact]
+        public async Task AnAdministrator_SeesTheRequestsWaiting_InAPopup()
+        {
+            var session = await TestSession.GetAsync();
+            SanctuaryService.Current = session.Server.Url;
+            try
+            {
+                session.Server.GameRequests.Enqueue("Hades II");
+                session.Server.GameRequests.Enqueue("Blue Prince");
+                MainWindowViewModel.Instance.ClosePopup();
+                await GameRequestsService.ShowPendingToAdminAsync();
+
+                var popup = Assert.IsType<PendingRequestsUserControl>(MainWindowViewModel.Instance.Popup);
+                var listed = popup.FindControl<ItemsControl>("uiRequests")!.ItemsSource!.Cast<PendingGameRequest>().ToList();
+                Assert.Contains(listed, r => r.Game == "Hades II");
+                Assert.Contains(listed, r => r.Who.StartsWith("zoe " + gamevault.Localization.Loc.T("and 1 other")));
+                Assert.Equal(gamevault.Localization.Loc.F("{0} game requests waiting", listed.Count), popup.FindControl<TextBlock>("uiTitle")!.Text);
+                if (Environment.GetEnvironmentVariable("SOCIAL_SHOTS") is { Length: > 0 } folder)
+                {
+                    for (int i = 0; i < 40; i++)// the popup's entrance, played out
+                    {
+                        await Task.Delay(16);
+                        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                        Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                    }
+                    Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(session.Window)!.Save(Path.Combine(folder, "pending-requests.png"));
+                }
+            }
+            finally
+            {
+                MainWindowViewModel.Instance.ClosePopup();
+                SanctuaryService.Current = SanctuaryService.Url;
+            }
+        }
+
+        [AvaloniaFact]
         public async Task AGameNotFound_IsAskedFor_AndTheRequestIsListed()
         {
             var session = await TestSession.GetAsync();

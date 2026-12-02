@@ -136,6 +136,36 @@ namespace gamevault.Helper
             return JsonSerializer.Deserialize<List<GameRequestItem>>(await response.Content.ReadAsStringAsync()) ?? new();
         }
 
+        /// <summary>Every player's pending requests, oldest first (administrators only); null when the server has no requests.</summary>
+        public static async Task<List<PendingGameRequest>?> PendingAsync()
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{SanctuaryService.Current.TrimEnd('/')}/game-requests/pending");
+            using HttpResponseMessage response = await WebHelper.SendLongAsync(request, CancellationToken.None);
+            if (response.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.NotFound)
+                return null;// no requests on this server, or a service older than this list
+            response.EnsureSuccessStatusCode();
+            return JsonSerializer.Deserialize<List<PendingGameRequest>>(await response.Content.ReadAsStringAsync()) ?? new();
+        }
+
+        /// <summary>At an administrator's sign-in: the requests waiting, in a popup, when there are some and no other popup is open.</summary>
+        public static async Task ShowPendingToAdminAsync()
+        {
+            if (LoginManager.Instance.GetCurrentUser()?.Role != PERMISSION_ROLE.ADMIN)
+                return;
+            try
+            {
+                var pending = await PendingAsync();
+                if (pending is not { Count: > 0 })
+                    return;
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (MainWindowViewModel.Instance.Popup == null)
+                        MainWindowViewModel.Instance.OpenPopup(new UserControls.PendingRequestsUserControl(pending));
+                });
+            }
+            catch (Exception ex) { Log.Ignored(ex); }
+        }
+
         /// <summary>Asks for a game; true when it joined a request someone already made.</summary>
         public static async Task<bool> AskAsync(string game, string? details)
         {

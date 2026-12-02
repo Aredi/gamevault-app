@@ -74,7 +74,15 @@ namespace gamevault.Windows
                 RemoteInstalls.Start();
             // Requests of the player that were added or refused
             if (PipeServiceHandler.Instance != null)
+            {
                 GameRequestsService.Start();
+                // An administrator sees the requests waiting, once the window has settled
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(4));
+                    await GameRequestsService.ShowPendingToAdminAsync();
+                });
+            }
             // Who is online and what they play (not in the tests: no desktop session there)
             if (PipeServiceHandler.Instance != null)
                 _ = ActivityService.Instance.StartAsync();

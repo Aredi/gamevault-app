@@ -2246,6 +2246,8 @@
   "The game could not be identified: play it once, so the console's keys are here, then try again.": "Le jeu n'a pas pu être reconnu : lancez-le une fois pour que les clés de la console soient là, puis réessayez.",
   "This mod can not be installed for Eden: it needs a tool of its own, or is not made for an emulator.": "Ce mod ne peut pas être installé pour Eden : il demande un outil à part, ou n'est pas fait pour un émulateur.",
   "The mod's archive could not be opened ({0}).": "L'archive du mod n'a pas pu être ouverte ({0}).",
+  "1 game request waiting": "1 demande de jeu en attente",
+  "{0} game requests waiting": "{0} demandes de jeu en attente",
   "and 1 other": "et 1 autre",
   "and {0} others": "et {0} autres",
   "A player": "Un joueur"

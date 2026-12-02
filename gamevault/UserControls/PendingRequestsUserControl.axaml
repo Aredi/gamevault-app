@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="clr-namespace:gamevault.Localization"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helper="clr-namespace:gamevault.Helper"
+             x:Class="gamevault.UserControls.PendingRequestsUserControl"
+             Width="620" Focusable="True">
+    <!-- At an administrator's sign-in: the game requests still waiting, the oldest first -->
+    <Border Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1" CornerRadius="18">
+        <StackPanel Margin="22,18,22,22" Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Path Data="{StaticResource IconAddSimple}" Fill="{DynamicResource Brush.Accent}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" />
+                    <TextBlock x:Name="uiTitle" Classes="sectionTitle" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="round small" Click="Close_Click" ToolTip.Tip="{l:T 'Close'}">
+                    <Path Data="m11.25 4.75l-6.5 6.5m0-6.5l6.5 6.5" Stroke="{DynamicResource Brush.Foreground}" StrokeThickness="1.8" Fill="Transparent" Width="11" Height="11" Stretch="Uniform" />
+                </Button>
+            </Grid>
+            <ScrollViewer MaxHeight="420" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="uiRequests">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="helper:PendingGameRequest">
+                            <Border CornerRadius="10" Background="{DynamicResource Brush.Surface}" Padding="12,8" Margin="0,0,0,6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Game}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Who}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Details}" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasDetails}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding Platform}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0"
+                                               Foreground="{DynamicResource Brush.Muted}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <Button Classes="action" HorizontalAlignment="Right" Click="Close_Click" Content="{l:T 'Close'}" />
+        </StackPanel>
+    </Border>
+</UserControl>

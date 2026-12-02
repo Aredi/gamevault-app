@@ -16,6 +16,7 @@ namespace GameVault.Uploader
     /// POST /remote/installs                      asks one of the player's PCs to install a game
     /// PUT  /remote/installs/{id}, DELETE ...     the PC says what became of it / the player drops it
     /// GET  /game-requests, POST /game-requests   the signed-in player's game requests / asks for a game (RomM-ComM bot)
+    /// GET  /game-requests/pending                every player's pending requests, for an administrator
     /// GET  /savefiles/{gameId}                   the cloud saves the server keeps for the signed-in player
     /// GET  /savefiles/{gameId}/{name}            one of them (to restore an older save)
     /// POST /auth/login, POST /auth/refresh       the GameVault sign-in for the web page (forwarded to the server)
@@ -63,6 +64,17 @@ namespace GameVault.Uploader
                 if (!requests.Enabled)
                     return Results.Json(new { error = "Game requests are not available on this server." }, statusCode: StatusCodes.Status503ServiceUnavailable);
                 var answer = await requests.ListAsync(check.Id, check.User, ct);
+                return Results.Content(answer.Body, "application/json", statusCode: answer.Status);
+            });
+
+            app.MapGet("/game-requests/pending", async (HttpRequest request, AdminCheck admins, GameRequestsProxy requests, CancellationToken ct) =>
+            {
+                var check = await admins.CheckAsync(request, ct);
+                if (!check.Allowed)
+                    return Results.Json(new { error = check.Message }, statusCode: check.Status);
+                if (!requests.Enabled)
+                    return Results.Json(new { error = "Game requests are not available on this server." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+                var answer = await requests.PendingAsync(ct);
                 return Results.Content(answer.Body, "application/json", statusCode: answer.Status);
             });
 
