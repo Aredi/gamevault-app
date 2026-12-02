@@ -29,6 +29,12 @@ namespace gamevault.Helper
             : WinePrefix;
     }
 
+    /// <summary>The player said no to Windows' prompt for the administrator's rights (else the script itself failed).</summary>
+    internal class AdministratorRefusedException : InvalidOperationException
+    {
+        public AdministratorRefusedException() : base(Loc.T("The administrator's rights were not given.")) { }
+    }
+
     internal class ProcessHelper
     {
         /// <summary>
@@ -47,10 +53,10 @@ namespace gamevault.Helper
                 Process? process;
                 try { process = Process.Start(info); }
                 // The player said no to Windows' prompt
-                catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new InvalidOperationException(Loc.T("The administrator's rights were not given.")); }
+                catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new AdministratorRefusedException(); }
                 catch (System.ComponentModel.Win32Exception ex) { throw new InvalidOperationException(ex.Message, ex); }
                 if (process == null)
-                    throw new InvalidOperationException(Loc.T("The administrator's rights were not given."));
+                    throw new AdministratorRefusedException();
                 using (process)
                 {
                     await process.WaitForExitAsync();

@@ -50,10 +50,14 @@ namespace GameVault.Core.Library
             return files;
         }
 
+        /// <summary>The most files asked back from Defender's quarantine at once; the others are fetched again.</summary>
+        public const int MostAskedBack = 50;
+
         /// <summary>
         /// The PowerShell script, run once with the administrator's rights, that lets Microsoft Defender leave these
         /// folders alone, then takes these files out of its quarantine, back where they were.
         /// </summary>
+
         public static string DefenderScript(IEnumerable<string> allowedFolders, IEnumerable<string> restoredFiles)
         {
             // PowerShell also ends a single-quoted string at the typographic quotes U+2018-U+201B ("Baldur’s Gate 3")
@@ -62,7 +66,8 @@ namespace GameVault.Core.Library
             var script = new StringBuilder("$ErrorActionPreference = 'Stop'\n");
             foreach (string folder in allowedFolders)
                 script.Append("Add-MpPreference -ExclusionPath ").Append(Quoted(folder)).Append('\n');
-            List<string> files = restoredFiles.ToList();
+            // One run of Defender's tool per file: a whole folder removed would take many minutes, its files are fetched instead
+            List<string> files = restoredFiles.Take(MostAskedBack).ToList();
             if (files.Count > 0)
             {
                 // A file Defender cannot give back does not stop the others

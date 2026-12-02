@@ -70,6 +70,11 @@ namespace gamevault.UserControls
             piecesCancel = null;
             IsDownloadActive = false;
 
+            // The whole archive instead (below): a repair by pieces did not check its space
+            bool whole = failure is NotSupportedException || (failure is InvalidDataException && failure.InnerException is not (IOException or HttpRequestException))
+                || (failure == null && plan == null) || (failure != null && piecesFailures + 1 >= PiecesAttempts);
+            if (whole && failure is not GameVault.Core.Storage.NotEnoughSpaceException && FreeSpace(m_DownloadPath) is long free && free < size)
+                failure = new GameVault.Core.Storage.NotEnoughSpaceException(size, free);
             if (failure is GameVault.Core.Storage.NotEnoughSpaceException space)
             {
                 ViewModel.State = Loc.F("Not enough space to update: {0} needed, {1} free.", GameSizeConverter.Text(space.Needed), GameSizeConverter.Text(space.Free));

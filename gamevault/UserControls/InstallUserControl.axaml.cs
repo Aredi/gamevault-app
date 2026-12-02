@@ -472,6 +472,7 @@ namespace gamevault.UserControls
                     await Helper.Platform.Antivirus.RepairAsync(result.Key, path, choice == AntivirusChoice.Allow, play: true);
                     return;
                 }
+                await Task.Run(() => Helper.Platform.Antivirus.Accept(path, removed));
             }
             if (SettingsViewModel.Instance.CloudSaves)
             {

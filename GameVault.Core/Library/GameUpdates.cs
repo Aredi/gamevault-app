@@ -64,12 +64,13 @@ namespace GameVault.Core.Library
         /// </summary>
         /// <param name="allNewVersionFiles">Every file of the new version when <paramref name="newFiles"/> only has
         /// the ones that changed (an update by pieces); the others are already installed and stay.</param>
-        public static List<string> ApplyUpdate(string newFiles, string installedFiles, IReadOnlyCollection<string>? oldVersionFiles, IReadOnlyCollection<string>? allNewVersionFiles = null) =>
+        /// <param name="take">A repair: only the files it says are put in place, the others installed stay as they are (the player's options, saves).</param>
+        public static List<string> ApplyUpdate(string newFiles, string installedFiles, IReadOnlyCollection<string>? oldVersionFiles, IReadOnlyCollection<string>? allNewVersionFiles = null, Func<string, bool>? take = null) =>
             ApplyUpdate(newFiles, installedFiles, oldVersionFiles, allNewVersionFiles,
                 // Windows and macOS see "Data/Game.pak" and "data/game.pak" as one file: renamed in case only, it is kept
-                OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal, take);
 
-        internal static List<string> ApplyUpdate(string newFiles, string installedFiles, IReadOnlyCollection<string>? oldVersionFiles, IReadOnlyCollection<string>? allNewVersionFiles, StringComparer sameFile)
+        internal static List<string> ApplyUpdate(string newFiles, string installedFiles, IReadOnlyCollection<string>? oldVersionFiles, IReadOnlyCollection<string>? allNewVersionFiles, StringComparer sameFile, Func<string, bool>? take = null)
         {
             List<string> arrived = List(newFiles);
             List<string> newVersionFiles = allNewVersionFiles?.OrderBy(path => path, StringComparer.Ordinal).ToList() ?? arrived;
@@ -81,6 +82,8 @@ namespace GameVault.Core.Library
             foreach (string relative in arrived)
             {
                 string target = Path.Combine(installedFiles, relative);
+                if (take != null && !take(relative) && File.Exists(target))
+                    continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Move(Path.Combine(newFiles, relative), target, true);
             }

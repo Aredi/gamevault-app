@@ -106,11 +106,29 @@ namespace gamevault.Helper.Platform
         /// </summary>
         public static async Task AllowAndRestoreAsync(IEnumerable<string> folders, IEnumerable<string> files)
         {
-            List<string> allowed = folders.Where(folder => !IsAllowed(folder)).ToList();
+            // Allowed again even when it was: the player or a policy may have taken the exclusion away since
+            List<string> allowed = folders.ToList();
             await RunAsAdministrator(RemovedFiles.DefenderScript(allowed, files));
-            if (allowed.Count > 0)
-                Change(record => record.Allowed.AddRange(allowed));
+            List<string> added = allowed.Where(folder => !IsAllowed(folder)).ToList();
+            if (added.Count > 0)
+                Change(record => record.Allowed.AddRange(added));
             Log.Info($"Defender: {allowed.Count} folder(s) allowed, files asked back from the quarantine");
+        }
+
+        /// <summary>
+        /// "Play anyway": the files the player removed on purpose (intro videos, a patcher's) are no longer the game's,
+        /// so they are not asked for at every launch. An update lists them again.
+        /// </summary>
+        public static void Accept(string installationDirectory, IEnumerable<string> removed)
+        {
+            try
+            {
+                if (InstallManifest.Read(installationDirectory) is not List<string> manifest)
+                    return;
+                var gone = new HashSet<string>(removed, StringComparer.Ordinal);
+                InstallManifest.Write(installationDirectory, manifest.Where(file => !gone.Contains(file)).ToList());
+            }
+            catch (Exception ex) { Log.Ignored(ex); }
         }
 
         public static void Remember(AntivirusRemoval removal) => Change(record =>
@@ -153,11 +171,13 @@ namespace gamevault.Helper.Platform
                         missing.Select(path => Path.Combine(files, path.Replace('/', Path.DirectorySeparatorChar)))
                             .Concat(crack.Select(path => Path.Combine(installationDirectory, path.Replace('/', Path.DirectorySeparatorChar)))));
                 }
-                catch (InvalidOperationException ex)
+                catch (AdministratorRefusedException ex)
                 {
                     MainWindowViewModel.Instance.AppBarText = ex.Message;
                     return false;
                 }
+                // Defender off or managed (another antivirus, a policy): the files are fetched again all the same
+                catch (InvalidOperationException ex) { Log.Ignored(ex); }
             }
             // The crack's files again from its kept copy (the game's files it replaced need no fetching then)
             string? crackLeft = null;

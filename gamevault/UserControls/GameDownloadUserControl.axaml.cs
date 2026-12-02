@@ -1379,6 +1379,8 @@ namespace gamevault.UserControls
             {
                 await Helper.Platform.Antivirus.AllowAndRestoreAsync(new[] { folder }, gone.Select(path => Path.Combine(extractDirectory, path.Replace('/', Path.DirectorySeparatorChar))));
             }
+            // Defender off or managed (another antivirus, a policy): the archive is extracted again below
+            catch (InvalidOperationException ex) when (ex is not AdministratorRefusedException) { Log.Ignored(ex); }
             catch (InvalidOperationException ex)
             {
                 MainWindowViewModel.Instance.AppBarText = ex.Message;
@@ -1454,7 +1456,9 @@ namespace gamevault.UserControls
             try
             {
                 var oldFiles = GameVault.Core.Library.InstallManifest.Read(ViewModel.InstallPath);
-                var newFiles = await Task.Run(() => GameVault.Core.Library.InstallManifest.ApplyUpdate(extracted, files, oldFiles, pieces?.Files.Select(file => file.Path).ToList()));
+                var newFiles = await Task.Run(() => GameVault.Core.Library.InstallManifest.ApplyUpdate(extracted, files, oldFiles, pieces?.Files.Select(file => file.Path).ToList(),
+                    // A repair out of a whole archive: only the files it was asked for, or gone; the others may be the player's
+                    take: RepairOnly is IReadOnlySet<string> repair ? file => repair.Contains(file) : null));
                 // A crack folder of the new version: kept apart (applied below), not one of the game's files
                 bool crackRemoved = GameVault.Core.Library.CrackFolder.Read(ViewModel.InstallPath) is { Applied: false };
                 string? newCrack = GameVault.Core.Library.CrackFolder.Find(files) is string found && newFiles.Any(file => file.StartsWith(found + "/", StringComparison.Ordinal)) ? found : null;
