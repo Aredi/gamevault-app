@@ -1664,6 +1664,7 @@
   "This invitation code is not valid or was already used.": "Ce code d'invitation n'est pas valable ou a déjà été utilisé.",
   "No account of this name waits for its activation.": "Aucun compte de ce nom n'attend son activation.",
   "The game server could not activate the account.": "Le serveur de jeux n'a pas pu activer le compte.",
+  "The game server could not activate the account. Try again.": "Le serveur de jeux n'a pas pu activer le compte. Réessayez.",
   "Your account is activated.": "Votre compte est activé.",
   "Your account waits for its activation: give your invitation code.": "Votre compte attend son activation : saisissez votre code d'invitation.",
   "Ask the administrator for one.": "Demandez-le à l'administrateur.",

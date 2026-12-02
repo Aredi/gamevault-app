@@ -339,6 +339,18 @@ namespace gamevault.Helper
         /// <summary>The list from the service: the unread counts, the groups; a message missed shows as the conversation's last.</summary>
         public async Task RefreshAsync()
         {
+            // A list dropped for a live message is asked again: no polling while connected, the messages missed would stay hidden
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                if (await RefreshOnceAsync())
+                    return;
+                await Task.Delay(300);
+            }
+        }
+
+        /// <returns>False when the list was dropped for a live message that came meanwhile.</returns>
+        private async Task<bool> RefreshOnceAsync()
+        {
             int seen = Volatile.Read(ref liveSeen);
             try
             {
@@ -348,16 +360,21 @@ namespace gamevault.Helper
                     // An older service, or a server without the chat's volume
                     if ((int)response.StatusCode is 404 or 503)
                         Post(() => { IsAvailable = false; Changed?.Invoke(); });
-                    return;
+                    return true;
                 }
                 var fresh = JsonSerializer.Deserialize<List<ChatConversation>>(await response.Content.ReadAsStringAsync()) ?? new();
                 // The statuses with the list: away, do not disturb, since when they play
                 _ = ActivityService.Instance.ReadStatusesAsync();
+                var kept = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 Post(() =>
                 {
                     // A live message came meanwhile: this list would put back the one before it, and its unread count
                     if (Volatile.Read(ref liveSeen) != seen)
+                    {
+                        kept.SetResult(false);
                         return;
+                    }
+                    kept.SetResult(true);
                     var previous = conversations.ToDictionary(c => c.Id, c => c.Last?.Id);
                     conversations = fresh;
                     IsAvailable = true;
@@ -367,11 +384,13 @@ namespace gamevault.Helper
                             MessageReceived?.Invoke(last);
                     Changed?.Invoke();
                 });
+                return await kept.Task;
             }
             catch (Exception ex)
             {
                 // Offline: the chat waits
                 Log.Ignored(ex);
+                return true;
             }
         }
 

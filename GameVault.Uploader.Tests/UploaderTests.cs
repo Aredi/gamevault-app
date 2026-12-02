@@ -20,6 +20,10 @@ namespace GameVault.Uploader.Tests
         public bool ProgressesDown;
         /// <summary>When set, the activations are answered this, without activating.</summary>
         public HttpStatusCode? ActivationAnswer;
+        /// <summary>Activates, then answers 500: the answer is lost.</summary>
+        public bool ActivationAnswerLost;
+        /// <summary>The list of the users answers 500 after this many reads.</summary>
+        public int? UsersDownAfter;
         /// <summary>How long an activation takes.</summary>
         public TimeSpan ActivationDelay;
 
@@ -37,6 +41,8 @@ namespace GameVault.Uploader.Tests
                     ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { access_token = "admin", refresh_token = "refresh-admin" }) }
                     : new HttpResponseMessage(HttpStatusCode.Unauthorized));
             // Users: "newbie" (11) waits for its activation, "player" is active, "gone" (13) waits but was deleted
+            if (path.EndsWith("/api/users") && request.Method == HttpMethod.Get && UsersDownAfter is int left && (UsersDownAfter = left - 1) < 0)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
             if (path.EndsWith("/api/users") && request.Method == HttpMethod.Get)
                 return Task.FromResult(!request.Headers.TryGetValues("X-Api-Key", out var key) || key.Single() != "admin-key"
                     ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
@@ -55,6 +61,8 @@ namespace GameVault.Uploader.Tests
             {
                 lock (Activated)
                     Activated.Add(int.Parse(path["/api/users/".Length..]));
+                if (ActivationAnswerLost)
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
                 return Task.Delay(ActivationDelay, cancellationToken).ContinueWith(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { }) }, TaskScheduler.Default);
             }
             // The player 2 played the game 5 before; the game 6 was only opened
@@ -701,12 +709,27 @@ namespace GameVault.Uploader.Tests
             // A clear refusal: the account is not active, the code can be tried again
             gameVault.ActivationAnswer = HttpStatusCode.BadRequest;
             Assert.Equal(HttpStatusCode.BadGateway, (await anyone.PostAsJsonAsync("/invites/redeem", new { code, username = "newbie" })).StatusCode);
-            // A server error (or a timeout): the account may be active, the code is not given back
+            // A server error (or a timeout), and the account still waits: the code can be tried again
             gameVault.ActivationAnswer = HttpStatusCode.InternalServerError;
             Assert.Equal(HttpStatusCode.BadGateway, (await anyone.PostAsJsonAsync("/invites/redeem", new { code, username = "newbie" })).StatusCode);
+            // Unsure, and the check fails too: the account may be active, the code is not given back
+            gameVault.UsersDownAfter = 1;
+            Assert.Equal(HttpStatusCode.BadGateway, (await anyone.PostAsJsonAsync("/invites/redeem", new { code, username = "newbie" })).StatusCode);
+            gameVault.UsersDownAfter = null;
             gameVault.ActivationAnswer = null;
             Assert.Equal(HttpStatusCode.NotFound, (await anyone.PostAsJsonAsync("/invites/redeem", new { code, username = "newbie" })).StatusCode);
             Assert.Empty(gameVault.Activated);
+        }
+
+        [Fact]
+        public async Task AnInvitation_WhoseAnswerIsLost_IsUsedWhenTheAccountIsActive()
+        {
+            string code = JsonDocument.Parse(await (await Client("admin").PostAsJsonAsync("/invites", new { name = "Cousin" })).Content.ReadAsStringAsync()).RootElement.GetProperty("code").GetString()!;
+            gameVault.ActivationAnswerLost = true;
+            Assert.Equal(HttpStatusCode.NoContent, (await Client(null).PostAsJsonAsync("/invites/redeem", new { code, username = "newbie" })).StatusCode);
+            Assert.Equal(new[] { 11 }, gameVault.Activated);
+            using JsonDocument list = JsonDocument.Parse(await Client("admin").GetStringAsync("/invites"));
+            Assert.Equal(11, list.RootElement[0].GetProperty("userId").GetInt32());
         }
 
         [Fact]

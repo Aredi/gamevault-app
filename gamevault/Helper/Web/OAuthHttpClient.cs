@@ -167,8 +167,9 @@ namespace gamevault.Helper
             _refreshToken = json?.RefreshToken;
             nextTokenRefresh = GetNextTokenRefresh(_accessToken);
             // Saved too: a reconnection after a network cut signs in with it, the one of the sign in may have expired (SSO: no password to fall back on)
+            // Only replaces a saved one: a sign out deletes it, a refresh during or after it must not bring it back
             if (!string.IsNullOrEmpty(_refreshToken) && LoginManager.Instance.GetUserProfile()?.UserConfigFile is string config)
-                try { Preferences.Set(AppConfigKey.SessionToken, _refreshToken, config, true); }
+                try { if (!string.IsNullOrEmpty(Preferences.Get(AppConfigKey.SessionToken, config, true))) Preferences.Set(AppConfigKey.SessionToken, _refreshToken, config, true); }
                 catch (Exception ex) { Log.Ignored(ex); }
             //Debug.WriteLine($"Token refreshed. Next refresh at: {nextTokenRefresh}");
             return true;

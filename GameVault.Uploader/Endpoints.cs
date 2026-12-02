@@ -531,9 +531,22 @@ namespace GameVault.Uploader
                     }
                     catch (HttpRequestException ex) when (ex.StatusCode is not { } status || (int)status >= 500)
                     {
-                        // No clear refusal (timeout, unreachable, server error): the account may be active, the code stays reserved
-                        logger.LogError(ex, "The activation of {User} by the invitation {Name} is unsure: its code stays reserved", username, invite.Name);
-                        return Results.Json(new { error = "The game server could not activate the account." }, statusCode: StatusCodes.Status502BadGateway);
+                        // No clear refusal (timeout, unreachable, server error): the account may be active, asked again
+                        try
+                        {
+                            if (await gameVault.PendingUserAsync(username, CancellationToken.None) is not null)
+                            {
+                                invites.Release(invite.Code);
+                                logger.LogWarning(ex, "The activation of {User} by the invitation {Name} failed: its code is free again", username, invite.Name);
+                                return Results.Json(new { error = "The game server could not activate the account. Try again." }, statusCode: StatusCodes.Status502BadGateway);
+                            }
+                        }
+                        catch (Exception again) when (again is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException)
+                        {
+                            // Still unsure: the code stays reserved
+                            logger.LogError(ex, "The activation of {User} by the invitation {Name} is unsure: its code stays reserved", username, invite.Name);
+                            return Results.Json(new { error = "The game server could not activate the account." }, statusCode: StatusCodes.Status502BadGateway);
+                        }
                     }
                     invites.Use(invite.Code, id, username);
                     logger.LogInformation("Invitation {Name} activated the account {User} ({Id})", invite.Name, username, id);

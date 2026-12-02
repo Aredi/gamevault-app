@@ -63,6 +63,8 @@ namespace GameVault.Uploader
         private readonly object gate = new();
         private Data? data;
         /// <summary>What each player did today, by kind: what was taken away since still counts (each one told someone).</summary>
+        // shortcut: the per-day limits are counted in memory, by UTC day: they start again when the service restarts; fine for tens of players.
+        // Upgrade: save these counts with the data (the saved items alone miss what was taken away).
         private readonly Dictionary<(string Kind, int UserId), (DateOnly Day, int Count)> done = new();
 
         public SocialStore(UploaderOptions options, ILogger<SocialStore> logger)

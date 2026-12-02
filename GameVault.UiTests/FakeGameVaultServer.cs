@@ -53,6 +53,9 @@ namespace GameVault.UiTests
         public ConcurrentDictionary<string, DateTime> ChatReadAt { get; } = new();
         public ConcurrentDictionary<string, byte[]> ChatPictures { get; } = new();
         public bool ChatOff { get; set; }
+        /// <summary>Runs once while the next chat list is served: a live message arriving meanwhile.</summary>
+        public Action? DuringNextChatList { get => duringNextChatList; set => duringNextChatList = value; }
+        private Action? duringNextChatList;
 
         /// <summary>Another player writes to the signed-in player (the conversation "d-1-{sender}").</summary>
         public FakeChatMessage ChatFrom(int sender, string name, string text)
@@ -828,12 +831,15 @@ namespace GameVault.UiTests
                 else if (path.StartsWith("/chat/") && ChatOff)
                     response.StatusCode = 404;// an older service
                 else if (path == "/chat/conversations")
+                {
+                    Interlocked.Exchange(ref duringNextChatList, null)?.Invoke();
                     await Json(response, Chat.Where(c => c.Value.Count > 0).OrderByDescending(c => c.Value[^1].SentAt).Select(c => new
                     {
                         id = c.Key, kind = c.Key.StartsWith("g-") ? "group" : c.Key == "news" ? "news" : "direct", name = (string?)null, readAt = ChatOthersReadAt.GetValueOrDefault(c.Key),
                         members = c.Key.StartsWith("d-") ? c.Key.Split('-').Skip(1).Select(int.Parse).ToArray() : new[] { 1 },
                         activeAt = c.Value[^1].SentAt, unread = c.Value.Count(m => m.SenderId != 1 && m.SentAt > ChatReadAt.GetValueOrDefault(c.Key)), last = ChatJson(c.Value[^1]),
                     }).ToArray());
+                }
                 else if ((match = Regex.Match(path, @"^/chat/conversations/([a-z0-9-]+)/messages$")).Success && request.HttpMethod == "GET")
                     await Json(response, (Chat.GetValueOrDefault(match.Groups[1].Value) ?? new()).Select(ChatJson).ToArray());
                 else if ((match = Regex.Match(path, @"^/chat/conversations/([a-z0-9-]+)/messages$")).Success)

@@ -65,6 +65,38 @@ namespace GameVault.UiTests
         }
 
         [AvaloniaFact]
+        public async Task ARefreshAfterSigningOut_DoesNotSaveTheSessionAgain()
+        {
+            var session = await TestSession.GetAsync();
+            string config = LoginManager.Instance.GetUserProfile().UserConfigFile;
+            string before = Preferences.Get(AppConfigKey.SessionToken, config, true);
+            try
+            {
+                // Signed out: the saved session is gone, a refresh must not bring it back
+                Preferences.DeleteKey(AppConfigKey.SessionToken, config);
+                var client = new SSOHttpClient { ServerUrl = session.Server.Url, UserName = "admin", Password = "admin-password" };
+                client.InjectTokens("old", "still-good");
+                using (var response = await client.GetAsync($"{session.Server.Url}/api/users/me"))
+                    Assert.True(response.IsSuccessStatusCode);
+                Assert.Equal("", Preferences.Get(AppConfigKey.SessionToken, config, true));
+
+                // Signed in: the saved one follows the refresh
+                Preferences.Set(AppConfigKey.SessionToken, "still-good", config, true);
+                client.InjectTokens("old", "still-good");
+                using (var response = await client.GetAsync($"{session.Server.Url}/api/users/me"))
+                    Assert.True(response.IsSuccessStatusCode);
+                Assert.Equal("refresh", Preferences.Get(AppConfigKey.SessionToken, config, true));
+            }
+            finally
+            {
+                if (before.Length > 0)
+                    Preferences.Set(AppConfigKey.SessionToken, before, config, true);
+                else
+                    Preferences.DeleteKey(AppConfigKey.SessionToken, config);
+            }
+        }
+
+        [AvaloniaFact]
         public async Task AProfileWithoutItsPassword_AsksForIt_InsteadOfOpeningOffline()
         {
             var session = await TestSession.GetAsync();

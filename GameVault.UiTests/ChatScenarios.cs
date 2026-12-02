@@ -313,6 +313,33 @@ namespace GameVault.UiTests
         }
 
         [AvaloniaFact]
+        public async Task AListDroppedForALiveMessage_IsAskedAgain()
+        {
+            var session = await TestSession.GetAsync();
+            SanctuaryService.Current = session.Server.Url;
+            try
+            {
+                // Missed during a cut; a live message comes while the list is read after the reconnection
+                session.Server.ChatFrom(3, "Malik", "manqué pendant la coupure");
+                var live = session.Server.ChatFrom(2, "Zoé", "en direct");
+                session.Server.DuringNextChatList = () => Dispatcher.UIThread.InvokeAsync(() => ChatService.Instance.Take(System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    type = "message",
+                    message = new { id = live.Id, conversationId = "d-1-2", senderId = 2, senderName = "Zoé", text = "en direct", sentAt = live.SentAt },
+                }))).Wait(TimeSpan.FromSeconds(5));
+                await ChatService.Instance.RefreshAsync();
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal("manqué pendant la coupure", ChatService.Instance.Conversations.First(c => c.Id == "d-1-3").Last?.Text);
+            }
+            finally
+            {
+                session.Server.DuringNextChatList = null;
+                session.Server.Chat.Clear();
+                SanctuaryService.Current = SanctuaryService.Url;
+            }
+        }
+
+        [AvaloniaFact]
         public async Task AServiceWithoutTheChat_ShowsNoChat()
         {
             var session = await TestSession.GetAsync();
