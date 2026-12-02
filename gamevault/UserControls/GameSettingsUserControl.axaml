@@ -200,6 +200,16 @@
                                               ToolTip.Tip="{l:T 'Saves and settings are kept.'}" />
                                         <local:IconButton Kind="Danger" Text="{l:T 'Uninstall Game'}" Icon="{DynamicResource IconTrash}" IconMargin="0,0,5,2" MinWidth="150" Height="38" FontSize="14" Click="Uninstall_Click" />
                                     </WrapPanel>
+                                    <!-- The release's crack (Crack, RUNE...) applied over the game's files -->
+                                    <StackPanel x:Name="uiCrack" IsVisible="False" Spacing="6" Margin="0,10,0,0">
+                                        <TextBlock Classes="muted" FontSize="13" Text="{l:T 'Crack'}" />
+                                        <TextBlock x:Name="uiCrackState" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="uiCrackInfo" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                        <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                            <local:IconButton x:Name="uiCrackReapply" Kind="Skeleton" BorderThickness="1" Text="{l:T 'Apply again'}" MinWidth="150" Height="38" FontSize="14" Click="CrackReapply_Click" />
+                                            <local:IconButton x:Name="uiCrackRestore" Kind="Skeleton" BorderThickness="1" Text="{l:T 'Put the original files back'}" MinWidth="150" Height="38" FontSize="14" Click="CrackRestore_Click" />
+                                        </WrapPanel>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="1" Classes="panel">

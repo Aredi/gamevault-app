@@ -120,20 +120,27 @@ namespace gamevault.Helper.Platform
                 record.History.RemoveRange(20, record.History.Count - 20);
         });
 
-        /// <summary>The installed game's files that are gone, read off the disk (a few thousand checks: off the window's thread).</summary>
-        public static Task<List<string>> MissingAsync(string installationDirectory) => Task.Run(() => RemovedFiles.OfInstallation(installationDirectory));
+        /// <summary>
+        /// The installed game's files that are gone, read off the disk (a few thousand checks: off the window's thread):
+        /// its own (relative to "Files" for a portable game) and its crack's.
+        /// </summary>
+        public static Task<List<string>> MissingAsync(string installationDirectory) => Task.Run(() =>
+            RemovedFiles.OfInstallation(installationDirectory)
+                .Concat(CrackFolder.Missing(installationDirectory).Select(path => path.StartsWith("Files/", StringComparison.Ordinal) ? path["Files/".Length..] : path))
+                .Distinct().ToList());
 
         /// <summary>
         /// Gives an installed game its missing files back: out of Defender's quarantine when <paramref name="allow"/>
-        /// (the library folder allowed first, else Defender takes them again), then the ones still missing are fetched
-        /// again by pieces (with the ones taken back, which are checked). Nothing is fetched by a game whose files all
-        /// came back but whose archive can not be read by pieces.
+        /// (the library folder allowed first, else Defender takes them again), the crack's from the copy kept in the
+        /// installation, then the ones still missing are fetched again by pieces (with the ones taken back, which are
+        /// checked). Nothing is fetched by a game whose files all came back but whose archive can not be read by pieces.
         /// </summary>
         /// <returns>False when nothing was done (refused prompt, offline...): the reason is in the app bar.</returns>
         public static async Task<bool> RepairAsync(Game game, string installationDirectory, bool allow, bool play)
         {
-            List<string> missing = await MissingAsync(installationDirectory);
-            if (missing.Count == 0)
+            List<string> missing = await Task.Run(() => RemovedFiles.OfInstallation(installationDirectory));
+            List<string> crack = await Task.Run(() => CrackFolder.Missing(installationDirectory));
+            if (missing.Count == 0 && crack.Count == 0)
                 return true;
             string files = Path.Combine(installationDirectory, "Files");
             int restored = 0;
@@ -142,24 +149,43 @@ namespace gamevault.Helper.Platform
                 try
                 {
                     MainWindowViewModel.Instance.AppBarText = Loc.T("Windows asks for your consent...");
-                    await AllowAndRestoreAsync(new[] { LibraryFolderOf(installationDirectory) }, missing.Select(path => Path.Combine(files, path.Replace('/', Path.DirectorySeparatorChar))));
+                    await AllowAndRestoreAsync(new[] { LibraryFolderOf(installationDirectory) },
+                        missing.Select(path => Path.Combine(files, path.Replace('/', Path.DirectorySeparatorChar)))
+                            .Concat(crack.Select(path => Path.Combine(installationDirectory, path.Replace('/', Path.DirectorySeparatorChar)))));
                 }
                 catch (InvalidOperationException ex)
                 {
                     MainWindowViewModel.Instance.AppBarText = ex.Message;
                     return false;
                 }
-                restored = missing.Count - RemovedFiles.Missing(files, missing).Count;
             }
-            Remember(new AntivirusRemoval(game.Title ?? "", missing.Count, restored, DateTime.UtcNow));
+            // The crack's files again from its kept copy (the game's files it replaced need no fetching then)
+            string? crackLeft = null;
+            try { await Task.Run(() => CrackFolder.Reapply(installationDirectory)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Ignored(ex);
+                crackLeft = Loc.F("The crack of '{0}' was taken away by your antivirus: allow the games' folder, or download the game again", game.Title);
+            }
+            int count = missing.Count + crack.Count;
+            List<string> left = RemovedFiles.Missing(files, missing);
+            restored = count - left.Count - (crackLeft == null ? 0 : crack.Count);
+            Remember(new AntivirusRemoval(game.Title ?? "", count, restored, DateTime.UtcNow));
+            if (left.Count == 0 && missing.Count == 0)
+            {
+                MainWindowViewModel.Instance.AppBarText = crackLeft ?? Loc.F("The files of '{0}' are back", game.Title);
+                if (play && crackLeft == null)
+                    await InstallUserControl.PlayGame(game.ID);
+                return crackLeft == null;
+            }
 
             bool byPieces = DownloadsUserControl.IsByPieces(game);
-            if (restored == missing.Count && !byPieces)
+            if (left.Count == 0 && !byPieces)
             {
-                MainWindowViewModel.Instance.AppBarText = Loc.F("The files of '{0}' are back", game.Title);
-                if (play)
+                MainWindowViewModel.Instance.AppBarText = crackLeft ?? Loc.F("The files of '{0}' are back", game.Title);
+                if (play && crackLeft == null)
                     await InstallUserControl.PlayGame(game.ID);
-                return true;
+                return crackLeft == null;
             }
             // A newer build on the server: an update, which reads every file; else only the missing ones
             bool newer = InstalledGameState.HasUpdate(game, installationDirectory);

@@ -67,6 +67,7 @@ namespace gamevault.UserControls
                     ViewModel.InstalledGameVersion = installedVersion == string.Empty ? null : installedVersion;
                 }
                 InitDiskUsagePieChart();//Task
+                ShowCrack();
             }
             this.DataContext = ViewModel;
             Loaded += GameSettings_Loaded;
@@ -194,6 +195,68 @@ namespace gamevault.UserControls
             if (Directory.Exists(ViewModel.Directory))
                 PlatformInfo.OpenFolder(ViewModel.Directory);
         }
+        /// <summary>The crack applied over the game: applied again (after the antivirus or by hand), or the original files back.</summary>
+        private void ShowCrack()
+        {
+            var ledger = Directory.Exists(ViewModel.Directory) ? GameVault.Core.Library.CrackFolder.Read(ViewModel.Directory) : null;
+            uiCrack.IsVisible = ledger != null;
+            if (ledger == null)
+                return;
+            int count = ledger.Files.Count;
+            uiCrackState.Text = ledger.Applied ? $"{ledger.Name} · {Antivirus.Count(count)}" : Loc.F("{0} · not applied", ledger.Name);
+            uiCrackInfo.Text = ledger.Applied
+                ? Loc.F("Applied {0}. The game's original files are kept, and it is applied again after each update.", Converter.RelativeDate.FormatMoment(ledger.At))
+                : Loc.T("The game has its original files.");
+            uiCrackRestore.IsVisible = ledger.Applied;
+        }
+
+        private async void CrackReapply_Click(object sender, RoutedEventArgs e)
+        {
+            string directory = ViewModel.Directory;
+            try
+            {
+                if (await Task.Run(() => GameVault.Core.Library.CrackFolder.Reapply(directory, evenIfRemoved: true)))
+                    MainWindowViewModel.Instance.AppBarText = Loc.F("The {0} crack is applied", GameVault.Core.Library.CrackFolder.Read(directory)?.Name);
+                // It matches no file of the game: the player picks the folder of the game's program
+                else if (TopLevel.GetTopLevel(this) is TopLevel top)
+                {
+                    var start = await top.StorageProvider.TryGetFolderFromPathAsync(directory);
+                    var chosen = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = Loc.T("The folder of the game's program"), SuggestedStartLocation = start, AllowMultiple = false });
+                    if (chosen.FirstOrDefault()?.TryGetLocalPath() is not string folder)
+                        return;
+                    if (GameVault.Core.Library.CrackFolder.Plan(directory, folder) is not { } plan)
+                        MainWindowViewModel.Instance.AppBarText = Loc.F("Choose a folder inside '{0}'", directory);
+                    else
+                    {
+                        await Task.Run(() => GameVault.Core.Library.CrackFolder.Apply(directory, plan));
+                        MainWindowViewModel.Instance.AppBarText = Loc.F("The {0} crack is applied", GameVault.Core.Library.CrackFolder.Read(directory)?.Name);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, $"Applying the crack of {ViewModel.Game?.Title} again");
+                MainWindowViewModel.Instance.AppBarText = Loc.F("The crack of '{0}' could not be applied: {1}", ViewModel.Game?.Title, ex.Message);
+            }
+            ShowCrack();
+        }
+
+        private async void CrackRestore_Click(object sender, RoutedEventArgs e)
+        {
+            string directory = ViewModel.Directory;
+            try
+            {
+                await Task.Run(() => GameVault.Core.Library.CrackFolder.Restore(directory));
+                MainWindowViewModel.Instance.AppBarText = Loc.F("The original files of '{0}' are back", ViewModel.Game?.Title);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, $"Putting the original files of {ViewModel.Game?.Title} back");
+                MainWindowViewModel.Instance.AppBarText = WebExceptionHelper.TryGetServerMessage(ex);
+            }
+            ShowCrack();
+        }
+
         private async void MoveGame_Click(object sender, RoutedEventArgs e)
         {
             await GameMover.MoveAsync(ViewModel.Game);
@@ -507,6 +570,9 @@ namespace gamevault.UserControls
         }
         private static bool ContainsValueFromIgnoreList(string value)
         {
+            // The copies of a crack and of the files it replaced, kept by the installation
+            if (value.Replace('\\', '/').Contains("/" + GameVault.Core.Library.CrackFolder.FolderName + "/", StringComparison.OrdinalIgnoreCase))
+                return true;
             return (SettingsViewModel.Instance.IgnoreList != null && SettingsViewModel.Instance.IgnoreList.Any(s => Path.GetFileNameWithoutExtension(value).Contains(s, StringComparison.OrdinalIgnoreCase)));
         }
         private void ExecutableSelection_Opened(object? sender, EventArgs e)

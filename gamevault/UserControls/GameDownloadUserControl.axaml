@@ -184,6 +184,17 @@
                                 </Button>
                             </Grid>
 
+                            <!-- A crack folder in the release (Crack, RUNE...): applied over the installed game -->
+                            <Border x:Name="uiCrack" IsVisible="False" CornerRadius="10" Padding="14,12" BorderThickness="1" BorderBrush="{DynamicResource Brush.Accent}" Background="{DynamicResource Brush.Surface}">
+                                <StackPanel Spacing="6">
+                                    <CheckBox x:Name="uiCrackApply" IsChecked="True">
+                                        <TextBlock x:Name="uiCrackTitle" FontWeight="Bold" TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <TextBlock x:Name="uiCrackInfo" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="28,0,0,0" />
+                                    <TextBlock x:Name="uiCrackFiles" FontSize="12" FontFamily="Cascadia Mono, Consolas, monospace" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource Brush.Muted}" />
+                                </StackPanel>
+                            </Border>
+
                             <!-- Windows setup -->
                             <StackPanel Spacing="8" IsVisible="{Binding Game.Type, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static models:GameType.WINDOWS_SETUP}}">
                                 <TextBlock Classes="help" FontWeight="SemiBold" Text="{l:T 'To install this game, please follow the steps below:'}" />
@@ -249,6 +260,18 @@
                                 </CheckBox>
                                 <local:ProgressRing Grid.Column="2" x:Name="uiProgressRingInstall" IsActive="False" Width="22" Height="22" />
                             </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- The crack matched no file of the installed game: nothing copied, the player picks the folder -->
+                    <Border x:Name="uiCrackManual" IsVisible="False" CornerRadius="12" Padding="16" Margin="0,4,0,0" BorderThickness="1" BorderBrush="{DynamicResource Brush.Warning}" Background="{DynamicResource Brush.Background}">
+                        <StackPanel Spacing="8">
+                            <TextBlock x:Name="uiCrackManualTitle" FontWeight="Bold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="uiCrackManualInfo" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Classes="action small" Click="CrackChooseFolder_Click" Content="{l:T 'Choose the folder for it'}" />
+                                <Button Classes="ghost small" Click="CrackSkip_Click" Content="{l:T 'Do not apply it'}" Background="{DynamicResource Brush.Surface3}" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

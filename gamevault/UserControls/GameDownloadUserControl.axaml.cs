@@ -1029,6 +1029,7 @@ namespace gamevault.UserControls
             await OpenExtractedDiscImages();
             uiInstallOptions.IsVisible = true;
             LoadSetupExecutables();
+            FindCrack();
         }
         private void InstallOptionCancel_Click(object sender, RoutedEventArgs e)
         {
@@ -1120,6 +1121,10 @@ namespace gamevault.UserControls
                     return;
             }
             string targedDir = (SettingsViewModel.Instance.MountIso && Directory.Exists(mountedDrive)) ? mountedDrive : Path.Combine(m_DownloadPath, "Extract");
+            bool crack = CrackWanted();
+            // Its original files put back by the player: an update does not apply the crack again
+            bool crackRemoved = GameVault.Core.Library.CrackFolder.Read(ViewModel.InstallPath) is { Applied: false };
+            uiCrackManual.IsVisible = false;
 
             uiBtnInstallPortable.IsEnabled = false;
             uiBtnInstallSetup.IsEnabled = false;
@@ -1187,9 +1192,13 @@ namespace gamevault.UserControls
                     ViewModel.State = "Installed";
                     // Registered now, not only when the folder's watcher sees it (it may never)
                     await MainWindowViewModel.Instance.Library.GetGameInstalls().RegisterInstallationAsync(ViewModel.InstallPath, ViewModel.Game);
+                    // The crack moved with the files: kept apart, not one of the game's files
+                    crack = crack && await KeepCrackAsync(Path.Combine(ViewModel.InstallPath, "Files", crackFolder!), takeOut: true);
                     // The files of this version: an update replaces them and keeps everything else (saves)
                     try { GameVault.Core.Library.InstallManifest.Write(ViewModel.InstallPath, GameVault.Core.Library.InstallManifest.List(Path.Combine(ViewModel.InstallPath, "Files"))); }
                     catch (Exception ex) { Log.Ignored(ex); }
+                    if (crack)
+                        await ApplyCrackAsync(fresh: true);
 
                     //Auto delete files of portable games after successful installation
                     if (SettingsViewModel.Instance.AutoDeletePortableGameFiles)
@@ -1266,6 +1275,11 @@ namespace gamevault.UserControls
                             ViewModel.InstallationStepperProgress = 2;
                             ViewModel.State = "Installed";
                         }
+                        // The release's crack, else the one applied before when this installed an update over the game
+                        if (crack && await KeepCrackAsync(Path.Combine(targedDir, crackFolder!), takeOut: false))
+                            await ApplyCrackAsync(fresh: !IsUpdate || !crackRemoved);
+                        else if (!crack)
+                            await ApplyCrackAsync(fresh: false);
                     }
                 }
                 else
@@ -1441,6 +1455,13 @@ namespace gamevault.UserControls
             {
                 var oldFiles = GameVault.Core.Library.InstallManifest.Read(ViewModel.InstallPath);
                 var newFiles = await Task.Run(() => GameVault.Core.Library.InstallManifest.ApplyUpdate(extracted, files, oldFiles, pieces?.Files.Select(file => file.Path).ToList()));
+                // A crack folder of the new version: kept apart (applied below), not one of the game's files
+                bool crackRemoved = GameVault.Core.Library.CrackFolder.Read(ViewModel.InstallPath) is { Applied: false };
+                string? newCrack = GameVault.Core.Library.CrackFolder.Find(files) is string found && newFiles.Any(file => file.StartsWith(found + "/", StringComparison.Ordinal)) ? found : null;
+                if (newCrack != null && await KeepCrackAsync(Path.Combine(files, newCrack), takeOut: true))
+                    newFiles = newFiles.Where(file => !file.StartsWith(newCrack + "/", StringComparison.Ordinal)).ToList();
+                else
+                    newCrack = null;
                 GameVault.Core.Library.InstallManifest.Write(ViewModel.InstallPath, newFiles);
                 // The checksums spare the next update by pieces the reading of every file; after a whole archive they are not known
                 // The files a repair took as they were keep their known checksum (unchanged since), else none: nothing says it is the zip's
@@ -1451,6 +1472,8 @@ namespace gamevault.UserControls
                 try { Directory.Delete(extracted, true); }
                 catch (Exception ex) { Log.Ignored(ex); }
                 InstalledGameState.Record(ViewModel.InstallPath, ViewModel.Game);
+                // The update put the game's original files back over the crack
+                await ApplyCrackAsync(fresh: newCrack != null && !crackRemoved);
 
                 // The executable may have been renamed or moved by the new version
                 string settings = Path.Combine(ViewModel.InstallPath, "gamevault-exec");

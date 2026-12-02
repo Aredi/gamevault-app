@@ -152,6 +152,9 @@ namespace GameVault.Core.Publishing
                 foreach (FileInfo file in new DirectoryInfo(folder).EnumerateFiles(pattern, options))
                 {
                     string relative = Path.GetRelativePath(folder, file.FullName).Replace('\\', '/');
+                    // The copies of a crack and of the files it replaced, kept by the installation
+                    if (relative.StartsWith(GameVault.Core.Library.CrackFolder.FolderName + "/", StringComparison.OrdinalIgnoreCase))
+                        continue;
                     string name = Path.GetFileNameWithoutExtension(file.Name).ToLowerInvariant();
                     string lowerPath = relative.ToLowerInvariant();
                     int score = 0;
