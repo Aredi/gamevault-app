@@ -252,9 +252,10 @@ namespace gamevault.Windows
 
         #region Popups
         private bool popupShown;
+        private System.ComponentModel.PropertyChangedEventHandler? popupChanged, sectionChanged;
         private void InitPopupLayer()
         {
-            MainWindowViewModel.Instance.PropertyChanged += (_, e) =>
+            MainWindowViewModel.Instance.PropertyChanged += popupChanged = (_, e) =>
             {
                 if (e.PropertyName == nameof(MainWindowViewModel.Popup))
                 {
@@ -347,7 +348,7 @@ namespace gamevault.Windows
             }, RoutingStrategies.Tunnel);
             ApplySidebarState(Bounds.Width);
             Opened += (_, _) => uiServerName.Text = ServerName();
-            MainWindowViewModel.Instance.PropertyChanged += (_, e) =>
+            MainWindowViewModel.Instance.PropertyChanged += sectionChanged = (_, e) =>
             {
                 if (e.PropertyName == nameof(MainWindowViewModel.UserAvatar))
                     uiServerName.Text = ServerName();
@@ -446,6 +447,12 @@ namespace gamevault.Windows
 
         public void Dispose()
         {
+            // The next window has its own: this one's chat would go on behind it
+            uiChat.Detach();
+            if (popupChanged != null)
+                MainWindowViewModel.Instance.PropertyChanged -= popupChanged;
+            if (sectionChanged != null)
+                MainWindowViewModel.Instance.PropertyChanged -= sectionChanged;
             GameTimeTracker?.Stop();
             newsTimer?.Stop();
             if (backOnline != null)

@@ -210,6 +210,9 @@ namespace GameVault.Core.Tests
                 Directory.CreateDirectory(layout.KeysDirectory);
                 File.WriteAllText(Path.Combine(layout.KeysDirectory, EdenLayout.KeysFile), "keys");
                 Assert.True(layout.HasFirmware);
+                // A damaged download leaves the firmware there
+                Assert.ThrowsAny<InvalidDataException>(() => layout.InstallFirmware(new MemoryStream(new byte[] { 1, 2, 3 })));
+                Assert.True(layout.HasFirmware);
             }
             finally
             {

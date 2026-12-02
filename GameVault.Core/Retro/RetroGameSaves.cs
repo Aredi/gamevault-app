@@ -66,7 +66,9 @@ namespace GameVault.Core.Retro
             if (!added)
                 return;
             Directory.CreateDirectory(cloud);
-            File.WriteAllText(ListFile, JsonSerializer.Serialize(listed));
+            // Written aside then swapped: a crash halfway does not leave half a list
+            File.WriteAllText(ListFile + ".tmp", JsonSerializer.Serialize(listed));
+            File.Move(ListFile + ".tmp", ListFile, true);
         }
 
         private bool IsSkipped(string folder, string file) => Path.GetRelativePath(folder, file).Split(Path.DirectorySeparatorChar).Any(part => Skipped.Contains(part));
@@ -234,7 +236,8 @@ namespace GameVault.Core.Retro
         public void Remember(long serverSavedAt)
         {
             Directory.CreateDirectory(cloud);
-            File.WriteAllText(StateFile, JsonSerializer.Serialize(new State(serverSavedAt, Fingerprint())));
+            File.WriteAllText(StateFile + ".tmp", JsonSerializer.Serialize(new State(serverSavedAt, Fingerprint())));
+            File.Move(StateFile + ".tmp", StateFile, true);
         }
     }
 }

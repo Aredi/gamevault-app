@@ -18,6 +18,10 @@ namespace GameVault.Uploader.Tests
         /// <summary>The players' progresses asked for; answered 500 while <see cref="ProgressesDown"/>.</summary>
         public int ProgressCalls;
         public bool ProgressesDown;
+        /// <summary>When set, the activations are answered this, without activating.</summary>
+        public HttpStatusCode? ActivationAnswer;
+        /// <summary>How long an activation takes.</summary>
+        public TimeSpan ActivationDelay;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -45,11 +49,13 @@ namespace GameVault.Uploader.Tests
                             new { id = 13, username = "gone", activated = false, deleted_at = "2025-01-01T00:00:00.000Z" },
                         }),
                     });
+            if (path.StartsWith("/api/users/") && request.Method == HttpMethod.Put && ActivationAnswer is HttpStatusCode answer)
+                return Task.FromResult(new HttpResponseMessage(answer) { Content = JsonContent.Create(new { message = "No" }) });
             if (path.StartsWith("/api/users/") && request.Method == HttpMethod.Put && request.Headers.TryGetValues("X-Api-Key", out var admin) && admin.Single() == "admin-key")
             {
                 lock (Activated)
                     Activated.Add(int.Parse(path["/api/users/".Length..]));
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { }) });
+                return Task.Delay(ActivationDelay, cancellationToken).ContinueWith(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { }) }, TaskScheduler.Default);
             }
             // The player 2 played the game 5 before; the game 6 was only opened
             if (path.EndsWith("/api/progresses") && Interlocked.Increment(ref ProgressCalls) is var _ && ProgressesDown)
@@ -365,6 +371,46 @@ namespace GameVault.Uploader.Tests
             Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("/uploads/Game.7z/complete?size=1000", null)).StatusCode);
         }
 
+        /// <summary>A chunk whose connection breaks after some bytes.</summary>
+        private sealed class CutStream(byte[] bytes, int cutAt) : Stream
+        {
+            private int position;
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                if (position >= cutAt)
+                    throw new IOException("The connection was cut");
+                int read = Math.Min(count, cutAt - position);
+                Array.Copy(bytes, position, buffer, offset, read);
+                position += read;
+                return read;
+            }
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => bytes.Length;
+            public override long Position { get => position; set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        }
+
+        [Fact]
+        public async Task AChunkCutMidway_KeepsWhatArrived_AndTheUploadContinuesThere()
+        {
+            byte[] archive = new byte[300_000];
+            Random.Shared.NextBytes(archive);
+            var store = factory.Services.GetRequiredService<UploadStore>();
+            Assert.Equal((UploadStore.AppendResult.WrongOffset, 120_000L), await store.AppendAsync("Cut.zip", 0, archive.Length, new CutStream(archive, 120_000), default));
+
+            var client = Client("admin");
+            Assert.Equal(120_000, (await client.GetFromJsonAsync<JsonElement>("/uploads/Cut.zip")).GetProperty("received").GetInt64());
+            var rest = await client.PutAsync($"/uploads/Cut.zip?offset=120000&total={archive.Length}", new ByteArrayContent(archive, 120_000, archive.Length - 120_000));
+            Assert.Equal(archive.Length, await Received(rest));
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsync($"/uploads/Cut.zip/complete?size={archive.Length}", null)).StatusCode);
+            Assert.Equal(archive, File.ReadAllBytes(Path.Combine(files, "Cut.zip")));
+        }
+
         [Fact]
         public async Task AnExistingGame_IsOnlyReplacedWhenAsked()
         {
@@ -638,6 +684,33 @@ namespace GameVault.Uploader.Tests
         }
 
         [Fact]
+        public async Task AnInvitation_IsFreedWhenGameVaultRefuses_ButNotWhenItsAnswerIsLost()
+        {
+            string code = JsonDocument.Parse(await (await Client("admin").PostAsJsonAsync("/invites", new { name = "Cousin" })).Content.ReadAsStringAsync()).RootElement.GetProperty("code").GetString()!;
+            var anyone = Client(null);
+            // A clear refusal: the account is not active, the code can be tried again
+            gameVault.ActivationAnswer = HttpStatusCode.BadRequest;
+            Assert.Equal(HttpStatusCode.BadGateway, (await anyone.PostAsJsonAsync("/invites/redeem", new { code, username = "newbie" })).StatusCode);
+            // A server error (or a timeout): the account may be active, the code is not given back
+            gameVault.ActivationAnswer = HttpStatusCode.InternalServerError;
+            Assert.Equal(HttpStatusCode.BadGateway, (await anyone.PostAsJsonAsync("/invites/redeem", new { code, username = "newbie" })).StatusCode);
+            gameVault.ActivationAnswer = null;
+            Assert.Equal(HttpStatusCode.NotFound, (await anyone.PostAsJsonAsync("/invites/redeem", new { code, username = "newbie" })).StatusCode);
+            Assert.Empty(gameVault.Activated);
+        }
+
+        [Fact]
+        public async Task AnInvitation_RedeemedTwiceAtOnce_ActivatesOnce()
+        {
+            string code = JsonDocument.Parse(await (await Client("admin").PostAsJsonAsync("/invites", new { name = "Cousin" })).Content.ReadAsStringAsync()).RootElement.GetProperty("code").GetString()!;
+            gameVault.ActivationDelay = TimeSpan.FromMilliseconds(300);
+            var anyone = Client(null);
+            var both = await Task.WhenAll(anyone.PostAsJsonAsync("/invites/redeem", new { code, username = "newbie" }), anyone.PostAsJsonAsync("/invites/redeem", new { code, username = "newbie" }));
+            Assert.Equal(new[] { HttpStatusCode.NoContent, HttpStatusCode.NotFound }, both.Select(r => r.StatusCode).OrderBy(c => c));
+            Assert.Equal(new[] { 11 }, gameVault.Activated);
+        }
+
+        [Fact]
         public async Task AHiddenGame_IsSeenByTheAdministrators_Only()
         {
             var player = Client("user");
@@ -702,6 +775,18 @@ namespace GameVault.Uploader.Tests
                 id = Assert.Single(again.RootElement.EnumerateArray()).GetProperty("id").GetString()!;
             Assert.Equal(HttpStatusCode.NoContent, (await player.DeleteAsync($"/remote/installs/{id}")).StatusCode);
             Assert.Equal("[]", await player.GetStringAsync("/remote/installs"));
+        }
+
+        [Fact]
+        public async Task RetroGames_TheListsKept_GoWhenOld()
+        {
+            var player = Client("user");
+            await player.GetAsync("/retro/platforms/3/games");
+            await player.GetAsync("/retro/platforms/77/games");
+            Assert.Equal(2, RommProxy.ListsKept);
+            RommProxy.Clock = () => DateTime.UtcNow + RommProxy.ListTime + TimeSpan.FromMinutes(1);
+            await player.GetAsync("/retro/platforms/78/games");
+            Assert.Equal(1, RommProxy.ListsKept);
         }
 
         [Fact]
@@ -1124,6 +1209,8 @@ namespace GameVault.Uploader.Tests
                 JsonElement[] all = messages.RootElement.EnumerateArray().ToArray();
                 Assert.Equal((true, JsonValueKind.Null), (all[0].GetProperty("deleted").GetBoolean(), all[0].GetProperty("text").ValueKind));
                 Assert.Equal("grave", all[1].GetProperty("text").GetString());
+                // Its words go from the answer too
+                Assert.Equal(JsonValueKind.Null, all[1].GetProperty("replyTo").GetProperty("text").ValueKind);
             }
 
             // A game shared, an invitation; a wrong game is refused
@@ -1345,6 +1432,13 @@ namespace GameVault.Uploader.Tests
             Assert.Equal(HttpStatusCode.OK, (await player.PutAsync("/retro/saves/retroarch", new ByteArrayContent(new byte[] { 0x50, 0x4B, 3, 4, 0 }))).StatusCode);
             var puts = await Task.WhenAll(Enumerable.Range(1, 30).Select(n => player.PutAsync("/retro/saves/retroarch", new ByteArrayContent(new byte[] { 0x50, 0x4B, 3, 4, (byte)n }))));
             Assert.All(puts, p => Assert.Equal(HttpStatusCode.OK, p.StatusCode));
+            // Never two saves mixed: the current one and each older one is one of those sent
+            static void OneOfThem(byte[] save) => Assert.True(save.Length == 5 && save[..4].SequenceEqual(new byte[] { 0x50, 0x4B, 3, 4 }) && save[4] <= 30, Convert.ToHexString(save));
+            OneOfThem(await player.GetByteArrayAsync("/retro/saves/retroarch"));
+            using JsonDocument history = JsonDocument.Parse(await player.GetStringAsync("/retro/saves/retroarch/history"));
+            Assert.NotEmpty(history.RootElement.EnumerateArray());
+            foreach (JsonElement older in history.RootElement.EnumerateArray())
+                OneOfThem(await player.GetByteArrayAsync($"/retro/saves/retroarch/history/{older.GetProperty("name").GetString()}"));
         }
 
         [Fact]
@@ -1360,6 +1454,31 @@ namespace GameVault.Uploader.Tests
             Assert.Contains("sets", await refused.Content.ReadAsStringAsync());
             // The sets the player has can still be saved
             Assert.Equal(HttpStatusCode.OK, (await player.PutAsync("/retro/saves/set-3", new ByteArrayContent(new byte[] { 0x50, 0x4B, 3, 4 }))).StatusCode);
+        }
+
+        /// <summary>A save that takes a moment to come, like a real upload.</summary>
+        private sealed class SlowSave : HttpContent
+        {
+            protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+            {
+                await Task.Delay(300);
+                await stream.WriteAsync(new byte[] { 0x50, 0x4B, 3, 4 });
+            }
+
+            protected override bool TryComputeLength(out long length) { length = 4; return true; }
+        }
+
+        [Fact]
+        public async Task RetroSaves_NewSetsAtOnce_DoNotGoPastTheCap()
+        {
+            string mine = Path.Combine(retroSaves, "2");
+            Directory.CreateDirectory(mine);
+            for (int n = 0; n < RetroSaveStore.MaxSets - 1; n++)
+                File.WriteAllText(Path.Combine(mine, $"set-{n}.zip"), "old");
+            var player = Client("user");
+            var puts = await Task.WhenAll(Enumerable.Range(1, 5).Select(n => player.PutAsync($"/retro/saves/new-{n}", new SlowSave())));
+            Assert.Equal(1, puts.Count(p => p.StatusCode == HttpStatusCode.OK));
+            Assert.Equal(RetroSaveStore.MaxSets, Directory.GetFiles(mine, "*.zip").Length);
         }
 
         [Fact]

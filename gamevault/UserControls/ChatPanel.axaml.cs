@@ -241,6 +241,31 @@ namespace gamevault.UserControls
 
         internal ChatPanelModel Model => model;
 
+        private void ReadThere(string id)
+        {
+            if (model.Open?.ConversationId == id)
+                Arrange();
+        }
+
+        private async void ActivityChanged()
+        {
+            await Converter.PresenceConverter.LoadTitlesAsync();
+            Rebuild();
+        }
+
+        /// <summary>Its window closed (a sign out, another profile): the services' events and the timer leave it, else it notifies every message again.</summary>
+        internal void Detach()
+        {
+            ChatService.Instance.Changed -= Rebuild;
+            ChatService.Instance.MessageReceived -= Received;
+            ChatService.Instance.MessageChanged -= MessageChanged;
+            ChatService.Instance.Typing -= Typing;
+            ChatService.Instance.Read -= ReadThere;
+            ActivityService.Instance.Changed -= ActivityChanged;
+            minuteTimer.Stop();
+            typingTimer.Stop();
+        }
+
         public ChatPanel()
         {
             InitializeComponent();
@@ -254,11 +279,7 @@ namespace gamevault.UserControls
             ChatService.Instance.MessageReceived += Received;
             ChatService.Instance.MessageChanged += MessageChanged;
             ChatService.Instance.Typing += Typing;
-            ChatService.Instance.Read += id =>
-            {
-                if (model.Open?.ConversationId == id)
-                    Arrange();
-            };
+            ChatService.Instance.Read += ReadThere;
             typingTimer.Tick += (_, _) => ShowTyping();
             minuteTimer.Tick += (_, _) => Rebuild();
             minuteTimer.Start();
@@ -286,11 +307,7 @@ namespace gamevault.UserControls
                     top.AddHandler(KeyDownEvent, (_, _) => gamevault.Helper.Platform.IdleTime.InputHere(), RoutingStrategies.Tunnel, handledEventsToo: true);
                 }
             };
-            ActivityService.Instance.Changed += async () =>
-            {
-                await Converter.PresenceConverter.LoadTitlesAsync();
-                Rebuild();
-            };
+            ActivityService.Instance.Changed += ActivityChanged;
             AttachedToVisualTree += async (_, _) =>
             {
                 await LoadUsersAsync();

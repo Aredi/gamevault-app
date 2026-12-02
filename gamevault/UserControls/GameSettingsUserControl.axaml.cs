@@ -212,6 +212,12 @@ namespace gamevault.UserControls
 
         public async Task UninstallGame()
         {
+            // Its files are in use: the delete would stop halfway, the game listed with most of its files gone
+            if (GameTimeTracker.IsRunning(ViewModel.Game.ID, ViewModel.Directory))
+            {
+                MainWindowViewModel.Instance.AppBarText = Loc.F("Close '{0}' before uninstalling it", ViewModel.Game.Title);
+                return;
+            }
             //Check for forced installation type
             try
             {
@@ -308,6 +314,12 @@ namespace gamevault.UserControls
                     if (uninstProcess != null)
                     {
                         await uninstProcess.WaitForExitAsync();
+                        // Inno Setup and NSIS start a copy of themselves and quit at once: the real uninstaller may still ask "Are you sure?"
+                        MessageDialogResult finished = await App.Instance.MainWindow.ShowMessageAsync(Loc.F("Has the uninstaller of '{0}' finished?", ViewModel.Game.Title),
+                            Loc.T("Its remaining files are deleted then. If it is still open, finish it first."), MessageDialogStyle.AffirmativeAndNegative,
+                            new MetroDialogSettings() { AffirmativeButtonText = Loc.T("Yes, delete them"), NegativeButtonText = Loc.T("No, keep the game") });
+                        if (finished != MessageDialogResult.Affirmative)
+                            return;
                         try
                         {
                             if (Directory.Exists(ViewModel.Directory))

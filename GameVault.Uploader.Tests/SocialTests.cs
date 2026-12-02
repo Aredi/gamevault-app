@@ -41,7 +41,8 @@ namespace GameVault.Uploader.Tests
             // Kept on the disk: a new store reads it again
             await player.PutAsJsonAsync("/social/reactions", new { item, emoji = "👏" });
             var store = factory.Services.GetRequiredService<SocialStore>();
-            Assert.Single(store.ReactionsOn(new[] { item })[item]);
+            var reread = new SocialStore(factory.Services.GetRequiredService<UploaderOptions>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<SocialStore>.Instance);
+            Assert.Equal("👏", Assert.Single(reread.ReactionsOn(new[] { item })[item]).Emoji);
 
             // A player id too long for a number: refused, not a crash
             Assert.Equal(HttpStatusCode.BadRequest, (await player.PutAsJsonAsync("/social/reactions", new { item = "pc:9999999999:1:2026-11-20", emoji = "🔥" })).StatusCode);
@@ -52,6 +53,13 @@ namespace GameVault.Uploader.Tests
             var again = store.React("pc:3:0:2026-11-20", 3, 50, "spam", "GG");
             Assert.False(again.Refused);
             Assert.False(again.Changed);
+            // Taken away and put again: each one told its owner, each one counts
+            for (int i = 0; i < SocialStore.ReactionsPerDay; i++)
+            {
+                Assert.False(store.React("pc:3:0:2026-11-20", 3, 51, "spam", "GG").Refused);
+                store.React("pc:3:0:2026-11-20", 3, 51, "spam", null);
+            }
+            Assert.True(store.React("pc:3:0:2026-11-20", 3, 51, "spam", "GG").Refused);
         }
 
         [Fact]
@@ -84,10 +92,15 @@ namespace GameVault.Uploader.Tests
             Assert.Equal(HttpStatusCode.NoContent, (await friend.DeleteAsync($"/social/recommendations/{id}")).StatusCode);
             Assert.Equal(0, JsonDocument.Parse(await friend.GetStringAsync("/social/recommendations/me")).RootElement.GetArrayLength());
 
-            // Not a flood
-            for (int i = 0; i < SocialStore.RecommendationsPerDay; i++)
+            // Not a flood: the two made above count too, even the one replaced
+            for (int i = 0; i < SocialStore.RecommendationsPerDay - 2; i++)
                 Assert.Equal(HttpStatusCode.Created, (await player.PostAsJsonAsync("/social/recommendations", new { to = 10, game = new { kind = "pc", id = 1000 + i, title = "G" } })).StatusCode);
             Assert.Equal(HttpStatusCode.TooManyRequests, (await player.PostAsJsonAsync("/social/recommendations", new { to = 10, game = new { kind = "pc", id = 5000, title = "G" } })).StatusCode);
+            // The same game again and again: each one is told, each one counts
+            var store = factory.Services.GetRequiredService<SocialStore>();
+            for (int i = 0; i < SocialStore.RecommendationsPerDay; i++)
+                Assert.NotNull(store.Recommend(60, "spam", 10, new ChatStore.SharedGame { Kind = "pc", Id = 793, Title = "Warhammer Survivors" }, null));
+            Assert.Null(store.Recommend(60, "spam", 10, new ChatStore.SharedGame { Kind = "pc", Id = 793, Title = "Warhammer Survivors" }, null));
         }
 
         [Fact]

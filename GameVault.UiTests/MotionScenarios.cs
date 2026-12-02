@@ -71,9 +71,9 @@ namespace GameVault.UiTests
             finally { MainWindowViewModel.Instance.ClosePopup(); }
         }
 
-        /// <summary>With SHOWCASE_DIR (Skia): the downloads page with nothing in it, as a player first sees it.</summary>
+        /// <summary>A showcase shot, no check: with SHOWCASE_DIR (Skia), the downloads page with nothing in it, as a player first sees it.</summary>
         [AvaloniaFact]
-        public async Task TheEmptyDownloads_SayWhatComesThere_AndLeadToTheLibrary()
+        public async Task Showcase_TheEmptyDownloads()
         {
             if (!ShowcaseScenarios.Enabled)
                 return;

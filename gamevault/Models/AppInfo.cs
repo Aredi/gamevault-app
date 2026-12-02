@@ -149,7 +149,9 @@ namespace gamevault.Models
         //Server news: when they were last opened (the newer ones are counted on the badge)
         NewsLastSeen,
         //The retro page's sort, by its name in RetroViewModel.SortKeys
-        LastRetroSortBy
+        LastRetroSortBy,
+        //A game's cloud save last restored here: its upload time, by the server's clock (this PC's may be late)
+        LastCloudSeen
     }
     public static class Globals
     {

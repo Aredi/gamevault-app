@@ -21,6 +21,8 @@ namespace GameVault.Uploader
         private readonly ILogger<RetroSaveStore> logger;
         /// <summary>One per player and set: two saves at once would both move the same current file to the history.</summary>
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> moving = new();
+        /// <summary>One per player: two new sets at once would both pass <see cref="Refusal"/> before either is written.</summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, SemaphoreSlim> saving = new();
 
         public RetroSaveStore(UploaderOptions options, ILogger<RetroSaveStore> logger)
         {
@@ -104,6 +106,9 @@ namespace GameVault.Uploader
                 logger.LogInformation("Oldest retro saves versions of user {User} deleted: {Max} GB reached", userId, Total >> 30);
             return total < Total ? null : $"Your retro saves already take {Total >> 30} GB.";
         }
+
+        /// <summary>Held around <see cref="Refusal"/> and <see cref="SaveAsync"/>: the player's saves go one at a time.</summary>
+        public SemaphoreSlim SavingOf(int userId) => saving.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
 
         /// <returns>When it was saved (unix ms); null when it is larger than <see cref="MaxSize"/>.</returns>
         public async Task<long?> SaveAsync(int userId, string set, Stream body, CancellationToken cancellationToken)

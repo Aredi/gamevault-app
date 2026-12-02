@@ -301,6 +301,7 @@ namespace gamevault.Helper
         /// <summary>A message changed: as the conversation's last one too.</summary>
         private void Changed_(ChatMessage message)
         {
+            Interlocked.Increment(ref liveSeen);
             if (Of(message.ConversationId) is ChatConversation conversation && conversation.Last?.Id == message.Id)
             {
                 conversation.Last = message;
@@ -309,8 +310,12 @@ namespace gamevault.Helper
             MessageChanged?.Invoke(message);
         }
 
+        /// <summary>The messages of the live link: a list asked before one of them is older than what is shown.</summary>
+        private int liveSeen;
+
         private void Received(ChatMessage message)
         {
+            Interlocked.Increment(ref liveSeen);
             ChatConversation? conversation = Of(message.ConversationId);
             if (conversation == null)
             {
@@ -334,6 +339,7 @@ namespace gamevault.Helper
         /// <summary>The list from the service: the unread counts, the groups; a message missed shows as the conversation's last.</summary>
         public async Task RefreshAsync()
         {
+            int seen = Volatile.Read(ref liveSeen);
             try
             {
                 using HttpResponseMessage response = await RetroService.SendAsync(HttpMethod.Get, "/chat/conversations");
@@ -349,6 +355,9 @@ namespace gamevault.Helper
                 _ = ActivityService.Instance.ReadStatusesAsync();
                 Post(() =>
                 {
+                    // A live message came meanwhile: this list would put back the one before it, and its unread count
+                    if (Volatile.Read(ref liveSeen) != seen)
+                        return;
                     var previous = conversations.ToDictionary(c => c.Id, c => c.Last?.Id);
                     conversations = fresh;
                     IsAvailable = true;

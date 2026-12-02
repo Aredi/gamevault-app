@@ -38,6 +38,7 @@ namespace gamevault
         /// <summary>
         /// The name of the named pipe
         /// </summary>
+        // The name the Playnite extension connects to: kept
         private const string GAMEVAULT_PIPE_NAME = "GameVault";
 
         /// <summary>
@@ -209,9 +210,9 @@ namespace gamevault
             if (OperatingSystem.IsWindows())
             {
                 var pipeSecurity = new PipeSecurity();
-                // Allow all users on the current machine to connect
+                // Only this account (its other SanctuaryVault, its links and jump list): not the other users of the PC
                 pipeSecurity.AddAccessRule(new PipeAccessRule(
-                    new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null),
+                    System.Security.Principal.WindowsIdentity.GetCurrent().User!,
                     PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance,
                     System.Security.AccessControl.AccessControlType.Allow));
                 // Only from this PC: a pipe is reachable from the network otherwise (it installs, starts and uninstalls games)

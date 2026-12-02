@@ -95,6 +95,16 @@ namespace GameVault.Core.Tests
             Assert.Equal(new[] { "Game.exe", "data/level1.dat" }.OrderBy(n => n, StringComparer.Ordinal), zip.Entries.Select(e => e.FullName).OrderBy(n => n, StringComparer.Ordinal));
         }
 
+        [Fact]
+        public async Task AFileDatedBefore1980_IsArchivedDated1980()
+        {
+            File.SetLastWriteTime(Make("pack/old.dat"), new DateTime(1970, 1, 1, 12, 0, 0));
+            string target = Path.Combine(root, "old.zip");
+            await GamePackager.CreateArchiveAsync(Path.Combine(root, "pack"), target, compress: false);
+            using var zip = ZipFile.OpenRead(target);
+            Assert.Equal(1980, zip.Entries.Single().LastWriteTime.Year);
+        }
+
         private sealed class SyncProgress : IProgress<double>
         {
             private readonly Action<double> action;

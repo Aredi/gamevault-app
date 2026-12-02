@@ -62,6 +62,8 @@ namespace GameVault.Uploader
         private readonly ILogger<SocialStore> logger;
         private readonly object gate = new();
         private Data? data;
+        /// <summary>What each player did today, by kind: what was taken away since still counts (each one told someone).</summary>
+        private readonly Dictionary<(string Kind, int UserId), (DateOnly Day, int Count)> done = new();
 
         public SocialStore(UploaderOptions options, ILogger<SocialStore> logger)
         {
@@ -102,6 +104,19 @@ namespace GameVault.Uploader
             File.Move(part, file, overwrite: true);
         }
 
+        /// <summary>Counts one action in the player's day; false (nothing counted) past <paramref name="perDay"/>.</summary>
+        private bool Take(string kind, int userId, int perDay)
+        {
+            DateOnly today = DateOnly.FromDateTime(Clock().UtcDateTime);
+            foreach (var gone in done.Where(d => d.Value.Day != today).Select(d => d.Key).ToList())
+                done.Remove(gone);
+            int count = done.GetValueOrDefault((kind, userId)).Count;
+            if (count >= perDay)
+                return false;
+            done[(kind, userId)] = (today, count + 1);
+            return true;
+        }
+
         #region Reactions
         /// <summary>The reactions on these lines of the activity.</summary>
         public Dictionary<string, List<Reaction>> ReactionsOn(IEnumerable<string> items)
@@ -124,7 +139,7 @@ namespace GameVault.Uploader
                 Data all = Loaded();
                 DateTimeOffset now = Clock();
                 Reaction? before = all.Reactions.FirstOrDefault(r => r.Item == item && r.UserId == userId);
-                if (emoji != null && emoji != before?.Emoji && all.Reactions.Count(r => r.UserId == userId && now - r.At < TimeSpan.FromDays(1)) >= ReactionsPerDay)
+                if (emoji != null && emoji != before?.Emoji && !Take("reaction", userId, ReactionsPerDay))
                     return (null, false, true);
                 all.Reactions.RemoveAll(r => r.Item == item && r.UserId == userId);
                 Reaction? put = emoji == null ? null : new Reaction(item, owner, userId, username, emoji, now);
@@ -144,7 +159,7 @@ namespace GameVault.Uploader
             {
                 Data all = Loaded();
                 DateTimeOffset now = Clock();
-                if (all.Recommendations.Count(r => r.From == from && now - r.At < TimeSpan.FromDays(1)) >= RecommendationsPerDay)
+                if (!Take("recommendation", from, RecommendationsPerDay))
                     return null;
                 // The same game to the same friend again: the newer one only
                 all.Recommendations.RemoveAll(r => r.From == from && r.To == to && r.Game.Key == game.Key);

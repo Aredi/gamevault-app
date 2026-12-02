@@ -236,6 +236,19 @@ namespace GameVault.Uploader.Tests
         }
 
         [Fact]
+        public async Task ADamagedWeekOrKnownFile_IsKeptAside_BeforeANewOneIsWritten()
+        {
+            Challenges();
+            Directory.CreateDirectory(Path.Combine(challenges, "weeks"));
+            Directory.CreateDirectory(Path.Combine(challenges, "known"));
+            File.WriteAllText(Path.Combine(challenges, "weeks", "2026-W46.json"), "{ broken");
+            File.WriteAllText(Path.Combine(challenges, "known", "2.json"), "{ broken");
+            await PlayAsync(Client("user"), 9, 1);
+            Assert.Equal("{ broken", File.ReadAllText(Path.Combine(challenges, "weeks", "2026-W46.json.broken")));
+            Assert.Equal("{ broken", File.ReadAllText(Path.Combine(challenges, "known", "2.json.broken")));
+        }
+
+        [Fact]
         public void EachKindOfChallenge_CountsItsOwnWay()
         {
             var entry = new ChallengeStore.Entry

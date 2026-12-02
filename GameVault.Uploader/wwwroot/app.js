@@ -42,7 +42,11 @@ async function api(path, options = {}, retried = false) {
   const headers = Object.assign({}, options.headers, tokens.access ? { Authorization: "Bearer " + tokens.access } : {});
   const response = await fetch(path, Object.assign({}, options, { headers }));
   if (response.status === 401 && !retried && await refreshTokens()) return api(path, options, true);
-  if (response.status === 401) { signOut(); throw new Error("La session a expiré : reconnectez-vous."); }
+  if (response.status === 401) {
+    signOut();
+    // Marked: not a network loss to try again
+    throw Object.assign(new Error("La session a expiré : reconnectez-vous."), { session: true });
+  }
   return response;
 }
 
@@ -154,7 +158,8 @@ function refresh() {
 }
 
 function chooseFile(chosen) {
-  if (!chosen) return;
+  // Another file while one is sent would mix their bytes
+  if (!chosen || uploading) return;
   if (!ARCHIVE.test(chosen.name)) {
     status(`« ${chosen.name} » n’est pas une archive : envoyez un .zip, .7z, .rar, .iso, .tar.gz…`, "error");
     return;
@@ -248,8 +253,10 @@ const uploadUrl = (name, suffix = "") => "uploads/" + encodeURIComponent(name) +
 
 async function publish() {
   const name = currentFileName();
-  if (!file || !name) return;
-  const total = file.size;
+  // The file of this upload, whatever is chosen after
+  const source = file;
+  if (!source || !name) return;
+  const total = source.size;
   uploading = { aborted: false, controller: null };
   $("publishButton").disabled = true;
   show("cancelButton");
@@ -267,10 +274,12 @@ async function publish() {
     if (state.freeSpace >= 0 && state.freeSpace < total - state.received) throw new Error(`Pas assez de place sur le serveur (${formatSize(state.freeSpace)} libres).`);
     // Continuing an earlier upload is only safe with the very same file
     const key = "sv.upload." + name;
-    const fingerprint = `${file.size}|${file.lastModified}|${file.name}`;
+    const fingerprint = `${source.size}|${source.lastModified}|${source.name}`;
     let offset = state.received;
     if (offset > 0 && (localStorage.getItem(key) !== fingerprint || offset > total)) {
-      await api(uploadUrl(name), { method: "DELETE" });
+      // Not deleted: the old part would be continued with this file
+      const deleted = await api(uploadUrl(name), { method: "DELETE" });
+      if (!deleted.ok) throw new Error(await errorOf(deleted));
       offset = 0;
     }
     localStorage.setItem(key, fingerprint);
@@ -283,9 +292,10 @@ async function publish() {
       const end = Math.min(offset + CHUNK, total);
       uploading.controller = new AbortController();
       try {
-        response = await api(uploadUrl(name, `?offset=${offset}&total=${total}`), { method: "PUT", body: file.slice(offset, end), signal: uploading.controller.signal });
+        response = await api(uploadUrl(name, `?offset=${offset}&total=${total}`), { method: "PUT", body: source.slice(offset, end), signal: uploading.controller.signal });
       } catch (error) {
         if (uploading.aborted) throw new Error("aborted");
+        if (error.session) throw error;
         if (++failures > 5) throw new Error("La connexion au serveur est perdue. Relancez « Publier » : l’envoi reprendra.");
         status(`Connexion perdue, nouvel essai (${failures}/5)…`);
         await new Promise(resolve => setTimeout(resolve, 2000 * failures));
@@ -423,7 +433,21 @@ async function offerAskedGame() {
 
 // ---- Screens ----
 // Signed out here: the GameVault page's sign-in of that moment is not taken again on reload (a new one is)
+// Only a short hash of its token is kept, not the token itself
 const SITE_LEFT = "sv.leftSite";
+const shortHash = text => {
+  let hash = 2166136261;
+  for (const c of text) hash = Math.imul(hash ^ c.codePointAt(0), 16777619);
+  return (hash >>> 0).toString(36);
+};
+
+/** The server does not answer: the session is kept, a reload tries again. */
+function unreachable() {
+  if (!$("who").hidden) { remoteStatus("Le serveur ne répond pas : rechargez la page.", "error"); return; }
+  $("loginError").textContent = "Le serveur ne répond pas : rechargez la page.";
+  show("loginError");
+  show("login");
+}
 
 function signOut() {
   tokens.clear();
@@ -433,7 +457,12 @@ function signOut() {
 
 async function start() {
   const site = localStorage.getItem(SITE_REFRESH);
-  if (!tokens.access && !await refreshTokens(site && site !== localStorage.getItem(SITE_LEFT) ? site : null)) { signOut(); return; }
+  let left = localStorage.getItem(SITE_LEFT);
+  // Kept by an older page as the token itself: its hash now
+  if (left && left.length > 16) localStorage.setItem(SITE_LEFT, left = shortHash(left));
+  try {
+    if (!tokens.access && !await refreshTokens(site && shortHash(site) !== left ? site : null)) { signOut(); return; }
+  } catch { unreachable(); return; }
   try {
     const response = await api("me");
     if (!response.ok) { signOut(); return; }
@@ -443,7 +472,11 @@ async function start() {
     show("publish", me.admin);
     await loadRemote();
     await offerAskedGame();
-  } catch { signOut(); }
+  } catch (error) {
+    // A real 401 signed out already (api()); anything else keeps the session
+    if (error.session) { $("loginError").textContent = error.message; show("loginError"); }
+    else unreachable();
+  }
 }
 
 // The requests' outcomes and the open PCs change: shown again while the page is in view
@@ -477,7 +510,7 @@ $("loginForm").addEventListener("submit", async event => {
 
 $("logout").onclick = () => {
   const site = localStorage.getItem(SITE_REFRESH);
-  if (site) localStorage.setItem(SITE_LEFT, site);
+  if (site) localStorage.setItem(SITE_LEFT, shortHash(site));
   signOut();
 };
 $("file").onchange = () => chooseFile($("file").files[0]);

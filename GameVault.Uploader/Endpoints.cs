@@ -108,11 +108,18 @@ namespace GameVault.Uploader
                 var (refused, id) = await SaverAsync(set, context.Request, users, saves, ct);
                 if (refused != null)
                     return refused;
-                if (saves.Refusal(id, set) is string full)
-                    return Results.Json(new { error = full }, statusCode: StatusCodes.Status409Conflict);
-                return await saves.SaveAsync(id, set, context.Request.Body, ct) is long savedAt
-                    ? Results.Json(new { savedAt })
-                    : Results.Json(new { error = $"Saves can have at most {RetroSaveStore.MaxSize >> 20} MB." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+                // One at a time per player: saves at once would all pass the caps before any is written
+                SemaphoreSlim saving = saves.SavingOf(id);
+                await saving.WaitAsync(ct);
+                try
+                {
+                    if (saves.Refusal(id, set) is string full)
+                        return Results.Json(new { error = full }, statusCode: StatusCodes.Status409Conflict);
+                    return await saves.SaveAsync(id, set, context.Request.Body, ct) is long savedAt
+                        ? Results.Json(new { savedAt })
+                        : Results.Json(new { error = $"Saves can have at most {RetroSaveStore.MaxSize >> 20} MB." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+                }
+                finally { saving.Release(); }
             });
             app.MapGet("/retro/latest", (HttpContext context, AdminCheck users, RommProxy romm, CancellationToken ct) =>
                 FromRommAsync(context, users, romm, ct, async () => Results.Json(await romm.LatestAsync(ct))));
@@ -505,7 +512,17 @@ namespace GameVault.Uploader
                         invites.Release(invite.Code);
                         return Results.Json(new { error = "No account of this name waits for its activation." }, statusCode: StatusCodes.Status404NotFound);
                     }
-                    await gameVault.ActivateAsync(id, ct);
+                    try
+                    {
+                        // Not stopped halfway when the player leaves: GameVault may activate the account anyway
+                        await gameVault.ActivateAsync(id, CancellationToken.None);
+                    }
+                    catch (HttpRequestException ex) when (ex.StatusCode is not { } status || (int)status >= 500)
+                    {
+                        // No clear refusal (timeout, unreachable, server error): the account may be active, the code stays reserved
+                        logger.LogError(ex, "The activation of {User} by the invitation {Name} is unsure: its code stays reserved", username, invite.Name);
+                        return Results.Json(new { error = "The game server could not activate the account." }, statusCode: StatusCodes.Status502BadGateway);
+                    }
                     invites.Use(invite.Code, id, username);
                     logger.LogInformation("Invitation {Name} activated the account {User} ({Id})", invite.Name, username, id);
                     return Results.NoContent();

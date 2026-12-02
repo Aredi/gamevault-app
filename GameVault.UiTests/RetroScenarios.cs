@@ -417,7 +417,7 @@ namespace GameVault.UiTests
                 // Its preparation fails (no file the emulator starts): tried again without downloading it again
                 RetroGame readme = page.Shown.Single(g => g.Id == 41);
                 await RetroPlay.InstallAsync(readme);
-                RetroDownload download = Assert.Single(DownloadsViewModel.Instance.RetroDownloads);
+                RetroDownload download = Assert.Single(DownloadsViewModel.Instance.RetroDownloads, d => d.Game.Id == readme.Id);
                 await TestSession.WaitUntil(() => download.IsFailed, TimeSpan.FromSeconds(20), "the failed preparation");
                 download.Retry();
                 await TestSession.WaitUntil(() => download.IsFailed && !download.IsRunning, TimeSpan.FromSeconds(20), "the retry");
@@ -461,7 +461,7 @@ namespace GameVault.UiTests
 
                 // Into the Downloads page, as the library's games, and played when it is complete
                 await RetroPlay.InstallAsync(zelda);
-                RetroDownload download = Assert.Single(DownloadsViewModel.Instance.RetroDownloads);
+                RetroDownload download = Assert.Single(DownloadsViewModel.Instance.RetroDownloads, d => d.Game.Id == zelda.Id);
                 await TestSession.WaitUntil(() => download.IsDone || download.IsFailed, TimeSpan.FromSeconds(20), "the NES download");
                 Assert.True(zelda.Installed, download.State);
                 Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(zelda.RomFile)!, RetroDownload.InfoFile)));
@@ -524,7 +524,7 @@ namespace GameVault.UiTests
                 // The folder comes zipped and is unpacked; without the firmware in RomM, the game waits for it
                 RetroGame infamous = page.Shown.Single(g => g.Name == "inFamous");
                 await RetroPlay.InstallAsync(infamous);
-                RetroDownload download = Assert.Single(DownloadsViewModel.Instance.RetroDownloads);
+                RetroDownload download = Assert.Single(DownloadsViewModel.Instance.RetroDownloads, d => d.Game.Id == infamous.Id);
                 await TestSession.WaitUntil(() => download.IsDone || download.IsFailed, TimeSpan.FromSeconds(20), "the PS3 download");
                 Assert.True(infamous.Installed, download.State);
                 Assert.Contains("PS3UPDAT.PUP", download.State);
@@ -576,7 +576,7 @@ namespace GameVault.UiTests
                 // The folder comes zipped and is unpacked; without the keys in RomM, the game waits for them
                 RetroGame game = page.Shown.Single(g => g.Name == "1-2-Switch");
                 await RetroPlay.InstallAsync(game);
-                RetroDownload download = Assert.Single(DownloadsViewModel.Instance.RetroDownloads);
+                RetroDownload download = Assert.Single(DownloadsViewModel.Instance.RetroDownloads, d => d.Game.Id == game.Id);
                 await TestSession.WaitUntil(() => download.IsDone || download.IsFailed, TimeSpan.FromSeconds(20), "the Switch download");
                 Assert.True(game.Installed, download.State);
 

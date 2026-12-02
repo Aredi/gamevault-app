@@ -115,16 +115,23 @@ namespace GameVault.Uploader
         /// </summary>
         private static readonly ConcurrentDictionary<int, (DateTime Until, Task<object> Games)> lists = new();
         internal static readonly TimeSpan ListTime = TimeSpan.FromMinutes(5);
+        /// <summary>The time the lists are kept by, moved in the tests.</summary>
+        internal static Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
+        internal static int ListsKept => lists.Count;
 
         internal static void ClearCache()
         {
             lists.Clear();
             series = default;
+            Clock = () => DateTime.UtcNow;
         }
 
         public Task<object> GamesAsync(int platformId, CancellationToken cancellationToken)
         {
-            DateTime now = DateTime.UtcNow;
+            DateTime now = Clock();
+            // The old lists go: any platform id can be asked, the kept ones must not pile up
+            foreach (var old in lists.Where(l => l.Value.Until <= now))
+                lists.TryRemove(old);
             // Players asking at the same time share one request; a failed one is asked again by the next player
             var list = lists.AddOrUpdate(platformId, _ => (now + ListTime, ReadGamesAsync(platformId)),
                 (_, known) => known.Until > now && !known.Games.IsFaulted && !known.Games.IsCanceled ? known : (now + ListTime, ReadGamesAsync(platformId)));

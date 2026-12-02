@@ -1,4 +1,5 @@
 ﻿using GameVault.Core;
+using gamevault.Localization;
 using gamevault.Models;
 using System;
 using System.Collections.Generic;
@@ -139,7 +140,11 @@ namespace gamevault.Helper
         /// </summary>
         public static UserProfile ChangeServer(UserProfile userProfile, string serverUrl)
         {
-            UserProfile moved = CreateUserProfile(WebHelper.RemoveSpecialCharactersFromUrl(serverUrl));
+            string folder = WebHelper.RemoveSpecialCharactersFromUrl(serverUrl ?? "");
+            // No letter nor digit: the profile would land in the profiles' folder itself, out of the list
+            if (folder == "")
+                throw new Exception(Loc.T("Enter the address of the server"));
+            UserProfile moved = CreateUserProfile(folder);
             if (Directory.Exists(userProfile.RootDir))
             {
                 // Both under the profiles' folder: renamed, not copied

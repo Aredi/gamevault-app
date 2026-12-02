@@ -342,6 +342,9 @@ namespace gamevault.UserControls
             OpenGame(game);
         }
 
+        /// <summary>A game of the list loaded, by its platform and RomM id.</summary>
+        internal RetroGame? FindGame(string platformSlug, int romId) => ViewModel.AllGames.FirstOrDefault(g => g.Id == romId && g.Platform.Slug == platformSlug);
+
         private void Select(RetroGame game)
         {
             ViewModel.SelectedGame = game;

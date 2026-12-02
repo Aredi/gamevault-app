@@ -78,6 +78,8 @@ namespace gamevault.Helper
         public string LastError { get; private set; } = "";
         /// <summary>Bytes the archive takes once extracted, read by <see cref="IsArchiveEncrypted"/>: 0 when it hides its list of files.</summary>
         public long ExtractedSize { get; private set; }
+        /// <summary>The files of the archive last listed (relative, "/" separators); empty when its names are encrypted.</summary>
+        public List<string> ArchiveFiles { get; private set; } = new();
         public delegate void ProcessHandler(object sender, SevenZipProgressEventArgs e);
         public event ProcessHandler Process;
         private ProcessStartInfo CreateProcessHeader()

@@ -124,7 +124,8 @@ namespace gamevault.Helper.Integrations
 
                 if (romm != null)
                 {
-                    if (serverSave!.InstallationId.Equals(installationId, StringComparison.OrdinalIgnoreCase))
+                    // Asked by the player (force): even this PC's own save, which is what a broken local save needs
+                    if (!force && serverSave!.InstallationId.Equals(installationId, StringComparison.OrdinalIgnoreCase))
                         return CloudSaveStatus.UpToDate;
                     if (ludusaviTitle == "")
                     {
@@ -133,7 +134,7 @@ namespace gamevault.Helper.Integrations
                     }
                     if (ludusaviTitle != "" && localChange != null)
                         await KeepLocalCopy(gameId, ludusaviTitle, installationDir);
-                    await RestoreArchiveAsync(archive => RommPcSaves.DownloadAsync(romm.Id, archive), installationDir);
+                    await RestoreArchiveAsync(archive => RommPcSaves.DownloadAsync(romm.Id, archive), installationDir, serverSave?.UploadedAt);
                     return CloudSaveStatus.RestoreSuccess;
                 }
                 using (HttpResponseMessage response = await WebHelper.GetAsync(@$"{SettingsViewModel.Instance.ServerUrl}/api/savefiles/user/{LoginManager.Instance.GetCurrentUser()!.ID}/game/{gameId}", null, HttpCompletionOption.ResponseHeadersRead))
@@ -141,7 +142,7 @@ namespace gamevault.Helper.Integrations
                     response.EnsureSuccessStatusCode();
                     string serverFileName = response.Content.Headers.ContentDisposition?.FileName ?? "";
                     string fileName = ServerSave.FromFileName(serverFileName)?.InstallationId ?? serverFileName.Split('_')[1].Split('.')[0];
-                    if (fileName != installationId)
+                    if (force || fileName != installationId)
                     {
                         if (ludusaviTitle == "")
                         {
@@ -156,7 +157,7 @@ namespace gamevault.Helper.Integrations
                             using Stream contentStream = await response.Content.ReadAsStreamAsync();
                             using var fileStream = new FileStream(archive, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true);
                             await contentStream.CopyToAsync(fileStream);
-                        }, installationDir);
+                        }, installationDir, serverSave?.UploadedAt);
                         return CloudSaveStatus.RestoreSuccess;
                     }
                     else
@@ -186,14 +187,26 @@ namespace gamevault.Helper.Integrations
         private static DateTime? ReadLastSync(string installationDir) =>
             DateTime.TryParse(Preferences.Get(AppConfigKey.LastCloudSync, SettingsFile(installationDir)), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime time) ? time.ToUniversalTime() : null;
 
-        private static void WriteLastSync(string installationDir)
+        /// <param name="uploadedAt">The restored save's upload time, by the server's clock: "uploaded meanwhile" is told by it.</param>
+        private static void WriteLastSync(string installationDir, DateTime? uploadedAt = null)
         {
-            try { Preferences.Set(AppConfigKey.LastCloudSync, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture), SettingsFile(installationDir)); }
+            try
+            {
+                Preferences.Set(AppConfigKey.LastCloudSync, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture), SettingsFile(installationDir));
+                if (uploadedAt is DateTime seen)
+                    Preferences.Set(AppConfigKey.LastCloudSeen, seen.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture), SettingsFile(installationDir));
+            }
             catch (Exception ex) { Log.Ignored(ex); }
         }
 
+        /// <summary>Compared with the server's upload times: the server's clock when known, else this PC's.</summary>
+        private static DateTime? ReadLastSeen(string installationDir) =>
+            DateTime.TryParse(Preferences.Get(AppConfigKey.LastCloudSeen, SettingsFile(installationDir)), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime time)
+                ? new[] { time.ToUniversalTime(), ReadLastSync(installationDir) ?? DateTime.MinValue }.Max()
+                : ReadLastSync(installationDir);
+
         /// <summary>Restores a cloud save archive (written by <paramref name="writeArchive"/>) with Ludusavi.</summary>
-        private async Task RestoreArchiveAsync(Func<string, Task> writeArchive, string installationDir)
+        private async Task RestoreArchiveAsync(Func<string, Task> writeArchive, string installationDir, DateTime? uploadedAt = null)
         {
             string tempFolder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
             Directory.CreateDirectory(tempFolder);
@@ -228,7 +241,7 @@ namespace gamevault.Helper.Integrations
                 // A failed restore must not count as a sync: the old local save would then replace the cloud one without asking
                 if (exitCode != 0)
                     throw new Exception(Loc.F("Ludusavi could not restore the save (exit code {0})", exitCode));
-                WriteLastSync(installationDir);
+                WriteLastSync(installationDir, uploadedAt);
             }
             finally
             {
@@ -349,7 +362,7 @@ namespace gamevault.Helper.Integrations
             ServerSave? server = rom is int romId
                 ? await RommPcSaves.LatestAsync(romId) is RommSave romm ? RommPcSaves.AsServerSave(romm, GetGameInstallationId(installationDir)) : null
                 : await GetServerSave(gameId);
-            if (!SaveSync.ServerChangedMeanwhile(server, GetGameInstallationId(installationDir), ReadLastSync(installationDir)))
+            if (!SaveSync.ServerChangedMeanwhile(server, GetGameInstallationId(installationDir), ReadLastSeen(installationDir)))
                 return true;
             MessageDialogResult result = await Ask(
                 Loc.F("Another computer uploaded a save of '{0}' on {1:g}, after this computer last synchronized.\n\nReplace it with the save of this computer?", GameTitle(gameId), server!.UploadedAt.ToLocalTime()),

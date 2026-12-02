@@ -132,7 +132,7 @@ namespace GameVault.Uploader
             request.Headers.TryAddWithoutValidation("X-Api-Key", options.GameVaultApiKey);
             Forwarded answer = await SendAsync(request, cancellationToken);
             if (answer.Status is < 200 or >= 300)
-                throw new HttpRequestException($"The GameVault server answered {answer.Status} to the activation: {answer.Body}");
+                throw new HttpRequestException($"The GameVault server answered {answer.Status} to the activation: {answer.Body}", null, (System.Net.HttpStatusCode)answer.Status);
         }
 
         private async Task<Forwarded> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

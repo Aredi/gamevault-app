@@ -61,6 +61,7 @@ namespace GameVault.Uploader
         public sealed record Past(string Id, DateTime StartsAt, Challenge Challenge, Rank? Winner, int Completed);
 
         private readonly string directory;
+        private readonly ILogger<ChallengeStore> logger;
         private readonly bool retro;
         private readonly object gate = new();
         private Week? current;
@@ -75,6 +76,7 @@ namespace GameVault.Uploader
         public ChallengeStore(UploaderOptions options, ILogger<ChallengeStore> logger)
         {
             directory = options.ChallengesDirectory;
+            this.logger = logger;
             retro = !string.IsNullOrEmpty(options.RommUrl);
             Enabled = ProfileStore.IsWritable(directory, out string error);
             if (!Enabled)
@@ -136,10 +138,16 @@ namespace GameVault.Uploader
             File.Move(file + ".part", file, overwrite: true);
         }
 
-        private static T? Read<T>(string file) where T : class
+        private T? Read<T>(string file) where T : class
         {
             try { return File.Exists(file) ? JsonSerializer.Deserialize<T>(File.ReadAllText(file)) : null; }
-            catch (JsonException) { return null; }
+            catch (JsonException ex)
+            {
+                // Not thrown away: kept aside for whoever looks, before a new one is written in its place
+                logger.LogError(ex, "{File} could not be read; kept as {File}.broken", file, file);
+                try { File.Copy(file, file + ".broken", overwrite: true); } catch (IOException) { }
+                return null;
+            }
         }
 
         /// <summary>This week, made with its automatic challenge the first time it is asked for. Under the lock.</summary>

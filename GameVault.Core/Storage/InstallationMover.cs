@@ -30,7 +30,9 @@ namespace GameVault.Core.Storage
                 progress?.Report(1);
                 return target;
             }
-            catch (IOException) when (Directory.Exists(installation) && !Directory.Exists(target)) { }
+            // Another disk; on Windows a rename on the same drive fails for other reasons (a file in use): copying 80 GB would fail the same way at the end
+            catch (IOException) when (Directory.Exists(installation) && !Directory.Exists(target)
+                && (!OperatingSystem.IsWindows() || !string.Equals(Path.GetPathRoot(installation), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase))) { }
             await CopyThenSwapAsync(installation, installations, name, progress, cancellationToken, freeSpace);
             return target;
         }

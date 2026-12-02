@@ -450,6 +450,9 @@ namespace GameVault.Uploader
                 if (message.Picture != null)
                     try { File.Delete(Path.Combine(PicturesDirectory(conversationId), message.Picture)); } catch (IOException) { }
                 (message.Text, message.Picture, message.Game, message.Reactions, message.Deleted, message.EditedAt) = (null, null, null, null, true, null);
+                // Its answers keep a few of its words: they go too
+                foreach (Message answer in MessagesOf(conversationId).Where(m => m.ReplyTo?.Id == messageId))
+                    answer.ReplyTo!.Text = null;
                 Rewrite(conversationId);
                 return (Change.Done, message);
             }

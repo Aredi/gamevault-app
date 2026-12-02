@@ -127,6 +127,12 @@
   "Can not load user profile in offline mode": "Impossible de charger le profil utilisateur hors ligne",
   "Wrong or missing password: type it, save, then choose your profile again.": "Mot de passe incorrect ou manquant : saisissez-le, enregistrez, puis choisissez à nouveau votre profil.",
   "Cancel": "Annuler",
+  "Enter the address of the server": "Entrez l'adresse du serveur",
+  "Close '{0}' before uninstalling it": "Fermez '{0}' avant de le désinstaller",
+  "Has the uninstaller of '{0}' finished?": "Le désinstalleur de '{0}' a-t-il fini ?",
+  "Its remaining files are deleted then. If it is still open, finish it first.": "Ses fichiers restants seront alors supprimés. S'il est encore ouvert, terminez-le d'abord.",
+  "Yes, delete them": "Oui, les supprimer",
+  "No, keep the game": "Non, garder le jeu",
   "Cancel Download": "Annuler le téléchargement",
   "Cannot open game": "Impossible d'ouvrir le jeu",
   "Change Profile": "Changer de profil",
@@ -1423,6 +1429,7 @@
   "Start the game": "Lancer le jeu",
   "The SanctuaryVault service could not be reached.": "Le service SanctuaryVault n'a pas pu être joint.",
   "The administrator's rights were not given.": "Les droits administrateur n'ont pas été accordés.",
+  "Windows refused the change, even with the administrator's rights.": "Windows a refusé le changement, même avec les droits administrateur.",
   "The first time each game starts, the Windows firewall also asks to allow it on private networks.": "Au premier lancement de chaque jeu, le pare-feu Windows demande aussi de l'autoriser sur les réseaux privés.",
   "The game does not see the party? Type the host's address: {0}": "Le jeu ne voit pas la partie ? Saisissez l'adresse de l'hôte : {0}",
   "The official installer, from ZeroTier's site: Windows asks to allow it.": "L'installateur officiel, depuis le site de ZeroTier : Windows demande de l'autoriser.",
@@ -2238,5 +2245,8 @@
   "Mods are for the Switch games played with Eden.": "Les mods sont pour les jeux Switch joués avec Eden.",
   "The game could not be identified: play it once, so the console's keys are here, then try again.": "Le jeu n'a pas pu être reconnu : lancez-le une fois pour que les clés de la console soient là, puis réessayez.",
   "This mod can not be installed for Eden: it needs a tool of its own, or is not made for an emulator.": "Ce mod ne peut pas être installé pour Eden : il demande un outil à part, ou n'est pas fait pour un émulateur.",
-  "The mod's archive could not be opened ({0}).": "L'archive du mod n'a pas pu être ouverte ({0})."
+  "The mod's archive could not be opened ({0}).": "L'archive du mod n'a pas pu être ouverte ({0}).",
+  "and 1 other": "et 1 autre",
+  "and {0} others": "et {0} autres",
+  "A player": "Un joueur"
 }

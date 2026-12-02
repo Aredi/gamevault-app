@@ -7,6 +7,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
+using System.Text;
 
 namespace gamevault.Helper
 {
@@ -29,6 +31,36 @@ namespace gamevault.Helper
 
     internal class ProcessHelper
     {
+        /// <summary>
+        /// Windows: a PowerShell script with the administrator's rights, after Windows' prompt (refused, or the script
+        /// failed: an InvalidOperationException). In a file, not on the command line: a long script (a hundred files
+        /// taken out of the quarantine) would pass Windows' 32767 characters.
+        /// </summary>
+        internal static async Task RunAsAdministratorAsync(string script)
+        {
+            string file = Path.Combine(Path.GetTempPath(), $"sanctuaryvault-{Guid.NewGuid():N}.ps1");
+            // With its byte order mark: Windows PowerShell reads a file without it in the old code page, and breaks the accents of the paths
+            await File.WriteAllTextAsync(file, script, new UTF8Encoding(true));
+            try
+            {
+                var info = new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{file}\"") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
+                Process? process;
+                try { process = Process.Start(info); }
+                // The player said no to Windows' prompt
+                catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new InvalidOperationException(Loc.T("The administrator's rights were not given.")); }
+                catch (System.ComponentModel.Win32Exception ex) { throw new InvalidOperationException(ex.Message, ex); }
+                if (process == null)
+                    throw new InvalidOperationException(Loc.T("The administrator's rights were not given."));
+                using (process)
+                {
+                    await process.WaitForExitAsync();
+                    if (process.ExitCode != 0)
+                        throw new InvalidOperationException(Loc.T("Windows refused the change, even with the administrator's rights."));
+                }
+            }
+            finally { try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+
         private static readonly string[] WindowsExtensions = { ".exe", ".bat", ".cmd", ".msi", ".com", ".lnk", ".url" };
 
         /// <summary>

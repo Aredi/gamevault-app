@@ -41,15 +41,30 @@ namespace GameVault.Core.Retro
             && System.IO.Directory.Exists(FirmwareDirectory) && System.IO.Directory.EnumerateFiles(FirmwareDirectory, "*.nca").Any();
 
         /// <summary>The firmware's contents (a zip of .nca, as dumped) in place of the ones there.</summary>
+        /// <remarks>Extracted aside first: a damaged zip, or one without .nca, leaves the firmware there as it was.</remarks>
         public void InstallFirmware(Stream zip)
         {
-            if (System.IO.Directory.Exists(FirmwareDirectory))
-                System.IO.Directory.Delete(FirmwareDirectory, true);
-            System.IO.Directory.CreateDirectory(FirmwareDirectory);
-            using var archive = new ZipArchive(zip, ZipArchiveMode.Read);
-            // By name only: a zip from the network writes nowhere else
-            foreach (ZipArchiveEntry entry in archive.Entries.Where(e => e.Name.EndsWith(".nca", StringComparison.OrdinalIgnoreCase)))
-                entry.ExtractToFile(Path.Combine(FirmwareDirectory, entry.Name), overwrite: true);
+            string fresh = FirmwareDirectory + ".new";
+            if (System.IO.Directory.Exists(fresh))
+                System.IO.Directory.Delete(fresh, true);
+            System.IO.Directory.CreateDirectory(fresh);
+            try
+            {
+                using (var archive = new ZipArchive(zip, ZipArchiveMode.Read))
+                    // By name only: a zip from the network writes nowhere else
+                    foreach (ZipArchiveEntry entry in archive.Entries.Where(e => e.Name.EndsWith(".nca", StringComparison.OrdinalIgnoreCase)))
+                        entry.ExtractToFile(Path.Combine(fresh, entry.Name), overwrite: true);
+                if (!System.IO.Directory.EnumerateFiles(fresh).Any())
+                    return;
+                if (System.IO.Directory.Exists(FirmwareDirectory))
+                    System.IO.Directory.Delete(FirmwareDirectory, true);
+                System.IO.Directory.Move(fresh, FirmwareDirectory);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(fresh))
+                    System.IO.Directory.Delete(fresh, true);
+            }
         }
 
         /// <summary>"SANCTUAR" then the player's number: a console user per GameVault player.</summary>

@@ -214,6 +214,8 @@ namespace GameVault.Core.Tests
         [InlineData("/etc/passwd")]
         [InlineData("C:/Windows/x.dll")]
         [InlineData("data\\x.pak")]
+        [InlineData("data/what?.pak")]
+        [InlineData("data/a<b>|c.pak")]
         public void AZipWithNamesThatLeaveTheFolder_IsNotAppliedByPieces(string name)
         {
             Install(("a.pak", Noise(100, 1)));

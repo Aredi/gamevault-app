@@ -4,6 +4,7 @@
              xmlns:conv="clr-namespace:gamevault.Converter"
              xmlns:local="clr-namespace:gamevault.UserControls"
              xmlns:sc="clr-namespace:gamevault.UserControls.SettingsComponents"
+             xmlns:platform="clr-namespace:gamevault.Helper.Platform"
              x:Class="gamevault.UserControls.SettingsUserControl">
     <UserControl.Resources>
         <conv:GameSizeConverter x:Key="sizeConv" />

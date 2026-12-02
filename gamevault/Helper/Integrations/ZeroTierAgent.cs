@@ -64,7 +64,7 @@ namespace gamevault.Helper
             if (OperatingSystem.IsWindows())
             {
                 // Written by the administrator in the player's folder: the player reads it
-                await RunAsAdministratorAsync($"Copy-Item -LiteralPath '{source}' -Destination '{OwnToken.Replace("'", "''")}' -Force");
+                await ProcessHelper.RunAsAdministratorAsync($"Copy-Item -LiteralPath '{source}' -Destination '{OwnToken.Replace("'", "''")}' -Force");
             }
             else
             {
@@ -138,22 +138,8 @@ namespace gamevault.Helper
         /// (the firewall lets the LAN games in), in one prompt of the administrator's rights.
         /// </summary>
         public static Task PrioritizeAsync() => PlatformInfo.IsWindows
-            ? RunAsAdministratorAsync("Get-NetAdapter | Where-Object InterfaceDescription -like 'ZeroTier*' | ForEach-Object { Set-NetIPInterface -InterfaceIndex $_.ifIndex -InterfaceMetric 1; Set-NetConnectionProfile -InterfaceIndex $_.ifIndex -NetworkCategory Private }")
+            ? ProcessHelper.RunAsAdministratorAsync("Get-NetAdapter | Where-Object InterfaceDescription -like 'ZeroTier*' | ForEach-Object { Set-NetIPInterface -InterfaceIndex $_.ifIndex -InterfaceMetric 1; Set-NetConnectionProfile -InterfaceIndex $_.ifIndex -NetworkCategory Private }")
             : Task.CompletedTask;
-
-        private static async Task RunAsAdministratorAsync(string script)
-        {
-            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-            var info = new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encoded}") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
-            Process? process;
-            try { process = Process.Start(info); }
-            // The player said no to Windows' prompt
-            catch (System.ComponentModel.Win32Exception) { throw new InvalidOperationException(Loc.T("The administrator's rights were not given.")); }
-            if (process == null)
-                throw new InvalidOperationException(Loc.T("The administrator's rights were not given."));
-            using (process)
-                await process.WaitForExitAsync();
-        }
 
         private static async Task<JsonElement> SendAsync(HttpMethod method, string path, bool withBody = false)
         {

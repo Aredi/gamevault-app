@@ -4,6 +4,7 @@ using gamevault.ViewModels;
 using GameVault.Core;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -36,6 +37,40 @@ namespace gamevault.Helper
         };
         public bool IsDone => Status == "fulfilled";
         public bool HasNotes => !string.IsNullOrWhiteSpace(Notes);
+    }
+
+    /// <summary>A request still waiting, as an administrator sees it: who asked, and how many followed.</summary>
+    public sealed class PendingGameRequest
+    {
+        [JsonPropertyName("id")]
+        public int Id { get; set; }
+        [JsonPropertyName("game_name")]
+        public string Game { get; set; } = "";
+        [JsonPropertyName("platform")]
+        public string? Platform { get; set; }
+        [JsonPropertyName("username")]
+        public string? Username { get; set; }
+        [JsonPropertyName("details")]
+        public string? Details { get; set; }
+        /// <summary>The bot's SQLite time, in UTC: "2026-11-26 18:04:12".</summary>
+        [JsonPropertyName("created_at")]
+        public string? CreatedAt { get; set; }
+        [JsonPropertyName("followers")]
+        public int Followers { get; set; }
+
+        public string Who
+        {
+            get
+            {
+                string who = string.IsNullOrWhiteSpace(Username) ? Loc.T("A player") : Username!;
+                if (Followers > 0)
+                    who += Followers == 1 ? " " + Loc.T("and 1 other") : " " + Loc.F("and {0} others", Followers);
+                if (DateTime.TryParse(CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTime at))
+                    who += " · " + Converter.RelativeDate.Format(at);
+                return who;
+            }
+        }
+        public bool HasDetails => !string.IsNullOrWhiteSpace(Details);
     }
 
     /// <summary>Game requests, through the SanctuaryVault service which passes them to the RomM-ComM bot.</summary>

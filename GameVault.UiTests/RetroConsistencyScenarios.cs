@@ -33,7 +33,7 @@ namespace GameVault.UiTests
             await TestSession.WaitUntil(() => page.Shown.Any(), TimeSpan.FromSeconds(10), "the NES games");
             RetroGame zelda = page.Shown.Single(g => g.Name == "Zelda");
             await RetroPlay.InstallAsync(zelda);
-            RetroDownload download = DownloadsViewModel.Instance.RetroDownloads.Single();
+            RetroDownload download = DownloadsViewModel.Instance.RetroDownloads.Single(d => d.Game.Id == zelda.Id);
             await TestSession.WaitUntil(() => download.IsDone || download.IsFailed, TimeSpan.FromSeconds(20), "the NES download");
             Assert.True(zelda.Installed, download.State);
             return (session, page, zelda);

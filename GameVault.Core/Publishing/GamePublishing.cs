@@ -219,7 +219,8 @@ namespace GameVault.Core.Publishing
                         cancellationToken.ThrowIfCancellationRequested();
                         string entryName = Path.GetRelativePath(sourceFolder, file.FullName).Replace('\\', '/');
                         ZipArchiveEntry entry = zip.CreateEntry(entryName, compress ? CompressionLevel.Fastest : CompressionLevel.NoCompression);
-                        entry.LastWriteTime = file.LastWriteTime;
+                        // A zip keeps dates from 1980 to 2107 only (a file dated 1970 by a tool throws otherwise)
+                        entry.LastWriteTime = file.LastWriteTime.Year is >= 1980 and <= 2107 ? file.LastWriteTime : new DateTime(1980, 1, 1);
                         await using Stream target = entry.Open();
                         await using FileStream source = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, true);
                         int read;
