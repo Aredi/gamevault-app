@@ -26,12 +26,20 @@ namespace GameVault.Core.Tests
 
         private string Text(string path) => File.ReadAllText(Path.Combine(Game, path));
 
+        // The bulk of a release: the crack is a small part of it
+        private static void Big(string folder, string path)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder, path))!);
+            File.WriteAllBytes(Path.Combine(folder, path), new byte[100_000]);
+        }
+
         // Dawn of War IV's disc: setup.exe and RUNE/DawnOfWar4/... as the game's folder
         private void DawnOfWar4()
         {
             Put(Disc, "setup.exe", "setup-1.bin", "RUNE/DawnOfWar4/DawnOfWar4.exe", "RUNE/DawnOfWar4/DawnOfWar4.rne",
                 "RUNE/DawnOfWar4/DawnOfWar4_Data/Plugins/x86_64/steam_api64.dll", "RUNE/DawnOfWar4/DawnOfWar4_Data/Plugins/x86_64/steam_api64.rne",
                 "RUNE/DawnOfWar4/DawnOfWar4_Data/Plugins/x86_64/steam_emu.ini", "RUNE/rune.nfo");
+            Big(Disc, "setup-1.bin");
         }
 
         [Fact]
@@ -41,7 +49,8 @@ namespace GameVault.Core.Tests
             Put(Disc, "Redist/vcredist.exe", "Update/patch.exe");
             Assert.Equal("RUNE", CrackFolder.Find(Disc));
 
-            Put(Path.Combine(root, "zip"), "Game/Crack/game.exe", "Game/data.pak");
+            Put(Path.Combine(root, "zip"), "Game/Crack/game.exe");
+            Big(Path.Combine(root, "zip"), "Game/data.pak");
             Assert.Equal("Game/Crack", CrackFolder.Find(Path.Combine(root, "zip")));
 
             // A folder of that name with no program is the game's own
@@ -53,6 +62,93 @@ namespace GameVault.Core.Tests
             Assert.False(CrackFolder.IsCrackName("Crackdown 2"));
             Put(Path.Combine(root, "crackdown"), "Crackdown 2/Crackdown2.exe", "Crackdown 2/data.pak");
             Assert.Null(CrackFolder.Find(Path.Combine(root, "crackdown")));
+            // A game named like a crack group, alone in its archive: the game, not a crack
+            Put(Path.Combine(root, "darksiders"), "Darksiders/DarksidersPC.exe");
+            Big(Path.Combine(root, "darksiders"), "Darksiders/data.pak");
+            Assert.Null(CrackFolder.Find(Path.Combine(root, "darksiders")));
+        }
+
+        [Fact]
+        public void ACopyFailingHalfWay_StillPutsTheOriginalsBack()
+        {
+            DawnOfWar4();
+            Put(Game, "DawnOfWar4.exe", "DawnOfWar4_Data/Plugins/x86_64/steam_api64.dll");
+            CrackFolder.Keep(Path.Combine(Disc, "RUNE"), Game);
+            var plan = CrackFolder.Plan(Game)!;
+            // An antivirus takes the kept library while the crack goes in place
+            File.Delete(Path.Combine(Game, "gamevault-crack/files/DawnOfWar4/DawnOfWar4_Data/Plugins/x86_64/steam_api64.dll"));
+            Assert.Throws<FileNotFoundException>(() => CrackFolder.Apply(Game, plan));
+            Assert.Equal("crack:RUNE/DawnOfWar4/DawnOfWar4.exe", Text("DawnOfWar4.exe"));
+
+            CrackFolder.Restore(Game);
+            Assert.Equal("game:DawnOfWar4.exe", Text("DawnOfWar4.exe"));
+            Assert.False(File.Exists(Path.Combine(Game, "DawnOfWar4.rne")));
+        }
+
+        [Fact]
+        public void TheOriginalsBack_AfterANewInstallation_LeaveItsFiles()
+        {
+            DawnOfWar4();
+            Put(Game, "DawnOfWar4.exe", "DawnOfWar4_Data/Plugins/x86_64/steam_api64.dll");
+            CrackFolder.Keep(Path.Combine(Disc, "RUNE"), Game);
+            CrackFolder.Apply(Game, CrackFolder.Plan(Game)!);
+            // The game installed again (version 2), without the crack
+            File.WriteAllText(Path.Combine(Game, "DawnOfWar4.exe"), "game v2");
+
+            CrackFolder.Restore(Game);
+            Assert.Equal("game v2", Text("DawnOfWar4.exe"));
+            Assert.Equal("game:DawnOfWar4_Data/Plugins/x86_64/steam_api64.dll", Text("DawnOfWar4_Data/Plugins/x86_64/steam_api64.dll"));
+        }
+
+        [Fact]
+        public void TheCracksFolders_TakeTheGamesCase()
+        {
+            DawnOfWar4();
+            Put(Game, "DawnOfWar4.exe", "dawnofwar4_data/plugins/X86_64/steam_api64.dll");
+            CrackFolder.Keep(Path.Combine(Disc, "RUNE"), Game);
+            var plan = CrackFolder.Plan(Game)!;
+            Assert.Contains(plan, file => file.Target == "dawnofwar4_data/plugins/X86_64/steam_api64.dll" && file.Replaces);
+            Assert.Contains(plan, file => file.Target == "dawnofwar4_data/plugins/X86_64/steam_emu.ini");
+        }
+
+        [Fact]
+        public void AnUpdateByPieces_DoesNotFetchTheKeptCrack_NorTheOriginalsItReplaced()
+        {
+            Put(Disc, "RUNE/Game/Game.exe", "RUNE/rune.nfo");
+            Big(Disc, "Game/data.pak");
+            Put(Path.Combine(Game, "Files"), "Game/Game.exe");
+            CrackFolder.Keep(Path.Combine(Disc, "RUNE"), Game);
+            CrackFolder.Apply(Game, CrackFolder.Plan(Game)!);
+
+            var apart = CrackFolder.KeptApart(Game, new[] { "Game/Game.exe", "RUNE/Game/Game.exe", "RUNE/rune.nfo", "RUNE/Game/new.dll", "Game/data.pak" });
+            Assert.Equal((Path.Combine(Game, "gamevault-crack", "originals", "Files/Game/Game.exe"), true), apart["Game/Game.exe"]);
+            Assert.Equal((Path.Combine(Game, "gamevault-crack", "files", "Game/Game.exe"), false), apart["RUNE/Game/Game.exe"]);
+            Assert.Equal((null, false), apart["RUNE/rune.nfo"]);
+            // A file the kept crack does not have, and the game's others, come as usual
+            Assert.False(apart.ContainsKey("RUNE/Game/new.dll"));
+            Assert.False(apart.ContainsKey("Game/data.pak"));
+        }
+
+        [Fact]
+        public void TheUpdatesPlan_LeavesTheKeptCrackAndItsOriginalsOut()
+        {
+            Put(Disc, "RUNE/Game/Game.exe");
+            Put(Path.Combine(Game, "Files"), "Game/Game.exe");
+            CrackFolder.Keep(Path.Combine(Disc, "RUNE"), Game);
+            CrackFolder.Apply(Game, CrackFolder.Plan(Game)!);
+
+            using var memory = new MemoryStream();
+            using (var zip = new System.IO.Compression.ZipArchive(memory, System.IO.Compression.ZipArchiveMode.Create, true))
+                foreach (var (name, text) in new[] { ("Game/Game.exe", "game:Game/Game.exe"), ("RUNE/Game/Game.exe", "crack:RUNE/Game/Game.exe"), ("RUNE/rune.nfo", "notes"), ("data.pak", "v2") })
+                    using (var writer = new StreamWriter(zip.CreateEntry(name).Open()))
+                        writer.Write(text);
+            memory.Position = 0;
+            using var read = new System.IO.Compression.ZipArchive(memory, System.IO.Compression.ZipArchiveMode.Read);
+            var apart = CrackFolder.KeptApart(Game, read.Entries.Select(entry => entry.FullName));
+            var plan = GameVault.Core.Downloads.ZipDelta.Plan(read, Path.Combine(Game, "Files"), new GameVault.Core.Downloads.FileSums(), apart: apart)!;
+
+            Assert.Equal(new[] { "data.pak" }, plan.Changed.Select(entry => entry.FullName));
+            Assert.Equal(new[] { "Game/Game.exe", "data.pak" }, plan.Files.Select(file => file.Path));
         }
 
         [Fact]

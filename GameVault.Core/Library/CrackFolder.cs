@@ -43,22 +43,28 @@ namespace GameVault.Core.Library
 
         /// <summary>
         /// The crack folder of an extracted archive or a disc, relative to <paramref name="root"/>: at its top or one
-        /// folder down ("Game/Crack"), holding a program or a library. Null when there is none.
+        /// folder down ("Game/Crack"), holding a program or a library. Null when there is none. A folder holding
+        /// most of the release is the game itself ("Darksiders/", "Rune/"), not its crack.
         /// </summary>
         public static string? Find(string root)
         {
             if (!Directory.Exists(root))
                 return null;
             var options = new EnumerationOptions { IgnoreInaccessible = true };
+            var all = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
             IEnumerable<string> top = Directory.EnumerateDirectories(root, "*", options).ToList();
+            long? release = null;
             foreach (string folder in top.Concat(top.SelectMany(dir => Directory.EnumerateDirectories(dir, "*", options))))
             {
                 if (!IsCrackName(Path.GetFileName(folder)))
                     continue;
-                bool program = Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
-                    .Any(file => Path.GetExtension(file).Equals(".exe", Same) || Path.GetExtension(file).Equals(".dll", Same));
-                if (program)
-                    return Path.GetRelativePath(root, folder).Replace('\\', '/');
+                var files = new DirectoryInfo(folder).EnumerateFiles("*", all).ToList();
+                if (!files.Any(file => file.Extension.Equals(".exe", Same) || file.Extension.Equals(".dll", Same)))
+                    continue;
+                release ??= new DirectoryInfo(root).EnumerateFiles("*", all).Sum(file => file.Length);
+                if (files.Sum(file => file.Length) * 2 > release)
+                    continue;
+                return Path.GetRelativePath(root, folder).Replace('\\', '/');
             }
             return null;
         }
@@ -80,7 +86,7 @@ namespace GameVault.Core.Library
             // The older crack off where its files are still in place (an update replaced the others)
             CrackLedger? before = Read(installation);
             if (before != null)
-                TakeOff(installation, before, onlyUnchanged: true);
+                TakeOff(installation, before);
             string kept = Kept(installation);
             if (Directory.Exists(kept))
                 Directory.Delete(kept, true);
@@ -91,6 +97,40 @@ namespace GameVault.Core.Library
                 File.Copy(Path.Combine(crack, file), to, true);
             }
             Write(installation, new CrackLedger { Name = Path.GetFileName(crack.TrimEnd('/', '\\')), At = DateTime.UtcNow, Applied = before?.Applied ?? false });
+        }
+
+        /// <summary>
+        /// For an update by pieces of a portable game (its files in "Files/"): the release's entries the installation
+        /// keeps apart, by their path in the release. The originals the crack replaced are the game's files; the
+        /// crack's own files and its release notes are not, and need no download while the kept copy is the same.
+        /// </summary>
+        public static Dictionary<string, (string? File, bool Listed)> KeptApart(string installation, IEnumerable<string> entries)
+        {
+            var apart = new Dictionary<string, (string? File, bool Listed)>(StringComparer.Ordinal);
+            if (Read(installation) is not CrackLedger ledger)
+                return apart;
+            const string files = "Files/";
+            foreach (CrackFile file in ledger.Files.Where(file => file.Replaces && file.Target.StartsWith(files, StringComparison.Ordinal)))
+                if (ledger.Applied)
+                    apart[file.Target[files.Length..]] = (Path.Combine(Originals(installation), file.Target), true);
+            string kept = Kept(installation);
+            if (!Directory.Exists(kept))
+                return apart;
+            var sources = new HashSet<string>(FilesOf(kept), StringComparer.Ordinal);
+            foreach (string entry in entries)
+            {
+                // Under a folder of the crack's name, at the top or one folder down as Find looks
+                string[] parts = entry.Split('/');
+                int at = Array.FindIndex(parts, 0, Math.Min(2, parts.Length - 1), part => part.Equals(ledger.Name, Same));
+                if (at < 0)
+                    continue;
+                string source = string.Join('/', parts[(at + 1)..]);
+                if (sources.Contains(source))
+                    apart[entry] = (Path.Combine(kept, source), false);
+                else if (Skipped.Contains(Path.GetExtension(entry), StringComparer.OrdinalIgnoreCase))
+                    apart[entry] = (null, false);
+            }
+            return apart;
         }
 
         public static CrackLedger? Read(string installation)
@@ -123,6 +163,7 @@ namespace GameVault.Core.Library
                 return null;
             CrackFile Place(string source, string target)
             {
+                target = AsOnDisk(installation, target);
                 string relative = Path.GetRelativePath(installation, target).Replace('\\', '/');
                 return new CrackFile(source, relative, File.Exists(target));
             }
@@ -190,6 +231,23 @@ namespace GameVault.Core.Library
             return files.Select(file => Place(file, Path.Combine(installation, to, Under(file, from)!))).ToList();
         }
 
+        /// <summary>
+        /// The path with the case of the folders and file already on disk: a crack's "plugins/Steam_api64.dll" lands on
+        /// the game's "Plugins/steam_api64.dll" on Linux too, not next to it.
+        /// </summary>
+        private static string AsOnDisk(string installation, string target)
+        {
+            string path = installation;
+            foreach (string part in Path.GetRelativePath(installation, target).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+            {
+                string next = Path.Combine(path, part);
+                if (!Path.Exists(next) && Directory.Exists(path))
+                    next = Directory.EnumerateFileSystemEntries(path).FirstOrDefault(entry => Path.GetFileName(entry).Equals(part, Same)) ?? next;
+                path = next;
+            }
+            return path;
+        }
+
         private static string? Under(string file, string folder) =>
             folder.Length == 0 ? file : file.StartsWith(folder + "/", Same) ? file[(folder.Length + 1)..] : null;
 
@@ -200,6 +258,12 @@ namespace GameVault.Core.Library
         public static CrackLedger Apply(string installation, List<CrackFile> plan)
         {
             string kept = Kept(installation), originals = Originals(installation);
+            // Written first: a copy failing half way leaves a ledger that knows every file it may have replaced
+            var ledger = Read(installation) ?? new CrackLedger { Name = "Crack" };
+            ledger.Files = plan;
+            ledger.Applied = true;
+            ledger.At = DateTime.UtcNow;
+            Write(installation, ledger);
             foreach (CrackFile file in plan)
             {
                 string source = Path.Combine(kept, file.Source), target = Path.Combine(installation, file.Target);
@@ -220,11 +284,6 @@ namespace GameVault.Core.Library
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(source, target, true);
             }
-            var ledger = Read(installation) ?? new CrackLedger { Name = "Crack" };
-            ledger.Files = plan;
-            ledger.Applied = true;
-            ledger.At = DateTime.UtcNow;
-            Write(installation, ledger);
             return ledger;
         }
 
@@ -252,30 +311,43 @@ namespace GameVault.Core.Library
             CrackLedger? ledger = Read(installation);
             if (ledger == null)
                 return;
-            TakeOff(installation, ledger, onlyUnchanged: false);
+            TakeOff(installation, ledger);
             ledger.Applied = false;
             Write(installation, ledger);
         }
 
         /// <summary>
-        /// The game's original files back and the crack's added files away; <paramref name="onlyUnchanged"/>: only
-        /// where the crack's file is still there (not replaced by an update since). The originals left are dropped.
+        /// The game's original files back and the crack's added files away, only where the crack's file is still in
+        /// place: a file an update or a new installation replaced since stays, its old original is dropped. Each
+        /// original goes once it is back: a failure half way keeps the others.
         /// </summary>
-        private static void TakeOff(string installation, CrackLedger ledger, bool onlyUnchanged)
+        private static void TakeOff(string installation, CrackLedger ledger)
         {
             foreach (CrackFile file in ledger.Files)
             {
                 string target = Path.Combine(installation, file.Target), original = Path.Combine(Originals(installation), file.Target);
                 string copy = Path.Combine(Kept(installation), file.Source);
-                if (!File.Exists(target) || (onlyUnchanged && !(File.Exists(copy) && SameContent(copy, target))))
+                bool there = File.Exists(target);
+                // The kept copy gone (an antivirus): the file in place is taken for the crack's
+                if (there && File.Exists(copy) && !SameContent(copy, target))
+                {
+                    if (File.Exists(original))
+                        File.Delete(original);
                     continue;
+                }
                 if (File.Exists(original))
+                {
+                    if (there)
+                        File.SetAttributes(target, FileAttributes.Normal);
                     File.Copy(original, target, true);
-                else if (!file.Replaces)
+                    File.Delete(original);
+                }
+                else if (!file.Replaces && there)
                     File.Delete(target);
             }
-            if (Directory.Exists(Originals(installation)))
-                Directory.Delete(Originals(installation), true);
+            string originals = Originals(installation);
+            if (Directory.Exists(originals) && !Directory.EnumerateFiles(originals, "*", SearchOption.AllDirectories).Any())
+                Directory.Delete(originals, true);
         }
 
         /// <summary>The applied crack's files that are gone, relative to the installation: in the game, or kept.</summary>

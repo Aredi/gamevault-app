@@ -96,6 +96,26 @@ namespace gamevault.UserControls
             }
         }
 
+        /// <summary>A portable game installed again without its crack: the crack kept for the files it replaced no longer applies to these.</summary>
+        private void DropCrack()
+        {
+            try
+            {
+                string folder = Path.Combine(ViewModel.InstallPath, CrackFolder.FolderName);
+                if (Directory.Exists(folder))
+                    Directory.Delete(folder, true);
+            }
+            catch (Exception ex) { Log.Ignored(ex); }
+        }
+
+        /// <summary>An installer run again with the release's crack unchecked: the crack applied before is taken off.</summary>
+        private async Task RestoreCrackAsync()
+        {
+            string installation = ViewModel.InstallPath;
+            try { await Task.Run(() => CrackFolder.Restore(installation)); }
+            catch (Exception ex) { Log.Error(ex, $"Taking the crack of {ViewModel.Game?.Title} off"); }
+        }
+
         private async void CrackChooseFolder_Click(object? sender, RoutedEventArgs e)
         {
             string installation = ViewModel.InstallPath;

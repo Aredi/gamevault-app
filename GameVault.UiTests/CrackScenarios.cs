@@ -10,13 +10,15 @@ namespace GameVault.UiTests
     public class CrackScenarios
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(90);
+        // The bulk of the game: its crack is a small part of the release
+        private static readonly string Bulk = new('x', 20_000);
 
         [AvaloniaFact]
         public async Task TheReleasesRuneFolder_GoesOverTheGame_IsNotOneOfItsFiles_AndStaysAfterUpdates()
         {
             var session = await TestSession.GetAsync();
             Game v1 = session.Server.AddGame(251, "Cracked Game", GameType.LINUX_PORTABLE, TestSession.GameArchive(
-                ("start.sh", "#!/bin/sh\necho v1\n"),
+                ("start.sh", "#!/bin/sh\necho v1\n"), ("Game/data.pak", Bulk),
                 ("Game/Game.exe", "original v1"),
                 ("Game/Plugins/steam_api64.dll", "steam v1"),
                 ("RUNE/Game/Game.exe", "cracked v1"),
@@ -40,7 +42,7 @@ namespace GameVault.UiTests
 
             // A new version with its own crack: the new one goes over the new files
             Game v2 = session.Server.AddGame(251, "Cracked Game", GameType.LINUX_PORTABLE, TestSession.GameArchive(
-                ("start.sh", "#!/bin/sh\necho v2\n"),
+                ("start.sh", "#!/bin/sh\necho v2\n"), ("Game/data.pak", Bulk),
                 ("Game/Game.exe", "original v2"),
                 ("Game/Plugins/steam_api64.dll", "steam v2"),
                 ("RUNE/Game/Game.exe", "cracked v2"),
@@ -53,7 +55,7 @@ namespace GameVault.UiTests
 
             // A version without a crack: the one applied before goes over it again
             Game v3 = session.Server.AddGame(251, "Cracked Game", GameType.LINUX_PORTABLE, TestSession.GameArchive(
-                ("start.sh", "#!/bin/sh\necho v3\n"),
+                ("start.sh", "#!/bin/sh\necho v3\n"), ("Game/data.pak", Bulk),
                 ("Game/Game.exe", "original v3"),
                 ("Game/Plugins/steam_api64.dll", "steam v3")), "Cracked Game (v1.2) (L_P).tar.gz", "v1.2");
             await MainWindowViewModel.Instance.Library.GetGameInstalls().RestoreInstalledGames();
@@ -65,7 +67,7 @@ namespace GameVault.UiTests
             CrackFolder.Restore(installation);
             Assert.Equal("original v3", Text("Game/Game.exe"));
             Game v4 = session.Server.AddGame(251, "Cracked Game", GameType.LINUX_PORTABLE, TestSession.GameArchive(
-                ("start.sh", "#!/bin/sh\necho v4\n"),
+                ("start.sh", "#!/bin/sh\necho v4\n"), ("Game/data.pak", Bulk),
                 ("Game/Game.exe", "original v4"),
                 ("Game/Plugins/steam_api64.dll", "steam v4"),
                 ("RUNE/Game/Game.exe", "cracked v4")), "Cracked Game (v1.3) (L_P).tar.gz", "v1.3");

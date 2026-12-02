@@ -226,7 +226,12 @@ namespace GameVault.Core.Downloads
         /// </summary>
         /// <param name="compared">Called with the bytes compared so far and the total.</param>
         /// <param name="only">A repair of the installed version: only these files are read; every other one of the right size stays as it is.</param>
-        public static DeltaPlan? Plan(ZipArchive zip, string filesDirectory, FileSums sums, Action<long, long>? compared = null, CancellationToken cancel = default, IReadOnlySet<string>? only = null)
+        /// <param name="apart">
+        /// Entries the installation already keeps apart (a crack's originals, the crack itself): not fetched when that
+        /// file is the same (no file: never fetched). Listed ones are files of the game, the others are left out of it.
+        /// </param>
+        public static DeltaPlan? Plan(ZipArchive zip, string filesDirectory, FileSums sums, Action<long, long>? compared = null, CancellationToken cancel = default,
+            IReadOnlySet<string>? only = null, IReadOnlyDictionary<string, (string? File, bool Listed)>? apart = null)
         {
             var plan = new DeltaPlan();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -240,6 +245,18 @@ namespace GameVault.Core.Downloads
                 bool link = ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000;
                 if (entry.IsEncrypted || link || !IsPlain(relative) || !seen.Add(relative))
                     return null;
+                done += entry.Length;
+                if (apart != null && apart.TryGetValue(relative, out var kept)
+                    && (kept.File == null || (File.Exists(kept.File) && new FileInfo(kept.File).Length == entry.Length && Crc(kept.File, cancel) == entry.Crc32)))
+                {
+                    if (kept.Listed)
+                    {
+                        plan.Files.Add((relative, entry.Crc32));
+                        plan.Unchecked.Add(relative);
+                    }
+                    compared?.Invoke(done, total);
+                    continue;
+                }
                 var installed = new FileInfo(Path.Combine(filesDirectory, relative));
                 bool trusted = only != null && !only.Contains(relative);
                 // A file the repair was not asked for is fetched only when it is gone: a different one may be the player's (options.ini, saves)
@@ -248,7 +265,6 @@ namespace GameVault.Core.Downloads
                 else if (trusted)
                     plan.Unchecked.Add(relative);
                 plan.Files.Add((relative, entry.Crc32));
-                done += entry.Length;
                 compared?.Invoke(done, total);
             }
             return plan.Files.Count == 0 ? null : plan;

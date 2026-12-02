@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -134,6 +135,8 @@ namespace gamevault.UserControls
             try
             {
                 using var zip = new ZipArchive(served, ZipArchiveMode.Read, leaveOpen: true);
+                // The crack and the originals it replaced: not downloaded again by every update
+                var apart = GameVault.Core.Library.CrackFolder.KeptApart(ViewModel.InstallPath, zip.Entries.Select(entry => entry.FullName));
                 DeltaPlan? plan = ZipDelta.Plan(zip, files, FileSums.Read(ViewModel.InstallPath), (done, total) =>
                 {
                     if (shown.ElapsedMilliseconds < 200)
@@ -141,7 +144,7 @@ namespace gamevault.UserControls
                     shown.Restart();
                     int percent = total == 0 ? 0 : (int)(done * 100 / total);
                     Dispatcher.UIThread.Post(() => { if (!cancel.IsCancellationRequested) ViewModel.GameDownloadProgress = Math.Min(99, percent); });
-                }, cancel, RepairOnly);
+                }, cancel, RepairOnly, apart);
                 if (plan == null || plan.DownloadSize > size * PiecesWorthIt)
                     return null;
                 if (FreeSpace(m_DownloadPath) is long free && free < plan.ExtractedSize)

@@ -1199,6 +1199,8 @@ namespace gamevault.UserControls
                     catch (Exception ex) { Log.Ignored(ex); }
                     if (crack)
                         await ApplyCrackAsync(fresh: true);
+                    else
+                        DropCrack();
 
                     //Auto delete files of portable games after successful installation
                     if (SettingsViewModel.Instance.AutoDeletePortableGameFiles)
@@ -1276,10 +1278,16 @@ namespace gamevault.UserControls
                             ViewModel.State = "Installed";
                         }
                         // The release's crack, else the one applied before when this installed an update over the game
-                        if (crack && await KeepCrackAsync(Path.Combine(targedDir, crackFolder!), takeOut: false))
-                            await ApplyCrackAsync(fresh: !IsUpdate || !crackRemoved);
-                        else if (!crack)
+                        // The release's crack unchecked: the one applied before goes too (the installer put the game's files back)
+                        if (crack)
+                        {
+                            if (await KeepCrackAsync(Path.Combine(targedDir, crackFolder!), takeOut: false))
+                                await ApplyCrackAsync(fresh: !IsUpdate || !crackRemoved);
+                        }
+                        else if (crackFolder == null)
                             await ApplyCrackAsync(fresh: false);
+                        else
+                            await RestoreCrackAsync();
                     }
                 }
                 else
@@ -1459,9 +1467,11 @@ namespace gamevault.UserControls
                 var newFiles = await Task.Run(() => GameVault.Core.Library.InstallManifest.ApplyUpdate(extracted, files, oldFiles, pieces?.Files.Select(file => file.Path).ToList(),
                     // A repair out of a whole archive: only the files it was asked for, or gone; the others may be the player's
                     take: RepairOnly is IReadOnlySet<string> repair ? file => repair.Contains(file) : null));
-                // A crack folder of the new version: kept apart (applied below), not one of the game's files
-                bool crackRemoved = GameVault.Core.Library.CrackFolder.Read(ViewModel.InstallPath) is { Applied: false };
-                string? newCrack = GameVault.Core.Library.CrackFolder.Find(files) is string found && newFiles.Any(file => file.StartsWith(found + "/", StringComparison.Ordinal)) ? found : null;
+                // A crack folder of the new version: kept apart (applied below), not one of the game's files. Only for a
+                // game installed with its crack: one the player did not want stays where it is, unapplied
+                var crackBefore = GameVault.Core.Library.CrackFolder.Read(ViewModel.InstallPath);
+                bool crackRemoved = crackBefore is { Applied: false };
+                string? newCrack = crackBefore != null && GameVault.Core.Library.CrackFolder.Find(files) is string found && newFiles.Any(file => file.StartsWith(found + "/", StringComparison.Ordinal)) ? found : null;
                 if (newCrack != null && await KeepCrackAsync(Path.Combine(files, newCrack), takeOut: true))
                     newFiles = newFiles.Where(file => !file.StartsWith(newCrack + "/", StringComparison.Ordinal)).ToList();
                 else
