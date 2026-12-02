@@ -162,7 +162,8 @@ namespace GameVault.Core.Downloads
         }
 
         /// <summary>Keeps the checksums of these files of the installation (the zip gave them) and forgets every other.</summary>
-        public static void Write(string installationDirectory, string filesDirectory, IEnumerable<(string Path, uint Crc)> files)
+        /// <param name="kept">Files whose checksum already kept stays, while they still have its size and date (the ones a repair took as they were).</param>
+        public static void Write(string installationDirectory, string filesDirectory, IEnumerable<(string Path, uint Crc)> files, IEnumerable<string>? kept = null)
         {
             var lines = new List<string>();
             foreach ((string relative, uint crc) in files)
@@ -170,6 +171,13 @@ namespace GameVault.Core.Downloads
                 var file = new FileInfo(Path.Combine(filesDirectory, relative));
                 if (file.Exists)
                     lines.Add($"{crc:x8} {file.Length} {file.LastWriteTimeUtc.Ticks} {relative}");
+            }
+            FileSums old = kept != null ? Read(installationDirectory) : new();
+            foreach (string relative in kept ?? Enumerable.Empty<string>())
+            {
+                var file = new FileInfo(Path.Combine(filesDirectory, relative));
+                if (old.known.TryGetValue(relative, out var sum) && file.Exists && sum.Size == file.Length && sum.Written == file.LastWriteTimeUtc.Ticks)
+                    lines.Add($"{sum.Crc:x8} {sum.Size} {sum.Written} {relative}");
             }
             string target = Path.Combine(installationDirectory, FileName);
             File.WriteAllLines(target + ".tmp", lines);
@@ -184,6 +192,8 @@ namespace GameVault.Core.Downloads
         public List<ZipArchiveEntry> Changed { get; } = new();
         /// <summary>Every file of the new version, relative to the installation's files, with its checksum.</summary>
         public List<(string Path, uint Crc)> Files { get; } = new();
+        /// <summary>Files taken as they are without reading them (a repair checks only the ones it was asked to).</summary>
+        public HashSet<string> Unchecked { get; } = new(StringComparer.Ordinal);
         /// <summary>The size of <see cref="Changed"/> in the zip (what the network carries).</summary>
         public long DownloadSize => Changed.Sum(entry => entry.CompressedLength);
         /// <summary>The size of <see cref="Changed"/> on the disk.</summary>
@@ -215,7 +225,8 @@ namespace GameVault.Core.Downloads
         /// password, links, or names that could land elsewhere than where the extraction put them.
         /// </summary>
         /// <param name="compared">Called with the bytes compared so far and the total.</param>
-        public static DeltaPlan? Plan(ZipArchive zip, string filesDirectory, FileSums sums, Action<long, long>? compared = null, CancellationToken cancel = default)
+        /// <param name="only">A repair of the installed version: only these files are read; every other one of the right size stays as it is.</param>
+        public static DeltaPlan? Plan(ZipArchive zip, string filesDirectory, FileSums sums, Action<long, long>? compared = null, CancellationToken cancel = default, IReadOnlySet<string>? only = null)
         {
             var plan = new DeltaPlan();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -230,8 +241,12 @@ namespace GameVault.Core.Downloads
                 if (entry.IsEncrypted || link || !IsPlain(relative) || !seen.Add(relative))
                     return null;
                 var installed = new FileInfo(Path.Combine(filesDirectory, relative));
-                if (!installed.Exists || installed.Length != entry.Length || sums.Of(relative, installed, cancel) != entry.Crc32)
+                bool trusted = only != null && !only.Contains(relative);
+                // A file the repair was not asked for is fetched only when it is gone: a different one may be the player's (options.ini, saves)
+                if (!installed.Exists || (!trusted && (installed.Length != entry.Length || sums.Of(relative, installed, cancel) != entry.Crc32)))
                     plan.Changed.Add(entry);
+                else if (trusted)
+                    plan.Unchecked.Add(relative);
                 plan.Files.Add((relative, entry.Crc32));
                 done += entry.Length;
                 compared?.Invoke(done, total);
@@ -241,7 +256,7 @@ namespace GameVault.Core.Downloads
 
         /// <summary>A relative path with "/" that stays inside the folder and that every tool reads the same way.</summary>
         internal static bool IsPlain(string path) =>
-            path.Length > 0 && !path.StartsWith('/') && !path.Contains('\\') && !path.Contains(':') && !path.Contains('�')
+            path.Length > 0 && !path.StartsWith('/') && path.IndexOfAny(new[] { '\\', ':', '�', '<', '>', '"', '|', '?', '*' }) < 0 && !path.Any(char.IsControl)
             // Windows drops a final dot or space: "data./f" and "data/f" would be the same file
             && !path.Split('/').Any(part => part is "" or "." or ".." || part.EndsWith('.') || part.EndsWith(' '));
 

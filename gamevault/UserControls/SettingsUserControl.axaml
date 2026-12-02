@@ -238,6 +238,40 @@
                                 </local:SettingRow>
                             </StackPanel>
                         </Border>
+                        <!-- Windows: what Defender may take away from the games and the emulators -->
+                        <TextBlock Classes="h1" Text="{l:T 'Antivirus'}" IsVisible="{Binding IsWindows}" />
+                        <Border Classes="rows" IsVisible="{Binding IsWindows}" AttachedToVisualTree="Antivirus_Attached">
+                            <StackPanel>
+                                <ItemsControl x:Name="uiAntivirusFolders">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="local:AntivirusFolder">
+                                            <local:SettingRow Title="{Binding Title}" Hint="{Binding Path}">
+                                                <Panel>
+                                                    <Border IsVisible="{Binding Allowed}" CornerRadius="6" Padding="8,3" Background="{DynamicResource Brush.Accent4}">
+                                                        <TextBlock Text="{l:T 'Allowed'}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}" />
+                                                    </Border>
+                                                    <Button IsVisible="{Binding !Allowed}" Classes="ghost" Click="AllowFolder_Click" Content="{l:T 'Allow'}" />
+                                                </Panel>
+                                            </local:SettingRow>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <local:SettingRow Title="{l:T 'Check the files after each installation'}" Hint="{l:T 'Tells right away when the antivirus took something away.'}">
+                                    <ToggleSwitch IsChecked="{Binding CheckRemovedFiles}" />
+                                </local:SettingRow>
+                                <local:SettingRow x:Name="uiAntivirusHistoryRow" Title="{l:T 'Files taken away lately'}" IsVisible="False">
+                                    <ItemsControl x:Name="uiAntivirusHistory" MaxWidth="460">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="platform:AntivirusRemoval">
+                                                <TextBlock Text="{Binding Text}" Classes="muted" FontSize="12" TextWrapping="Wrap" TextAlignment="Right" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </local:SettingRow>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding IsWindows}"
+                                   Text="{l:T 'Another antivirus than Defender (Avast, Norton...): allow these folders in it yourself, SanctuaryVault can not do it for you.'}" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

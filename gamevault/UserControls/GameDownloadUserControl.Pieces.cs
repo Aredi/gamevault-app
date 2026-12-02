@@ -107,8 +107,10 @@ namespace gamevault.UserControls
             await ApplyUpdate(PiecesStaging, plan);
             if (ViewModel.State == "Updated")
             {
-                Log.Info($"{game.Title} updated by pieces: {plan!.Changed.Count} of {plan.Files.Count} files, {plan.DownloadSize} of {size} bytes");
-                MainWindowViewModel.Instance.AppBarText = Loc.F("'{0}' is up to date: {1} downloaded instead of {2}", game.Title, GameSizeConverter.Text(plan.DownloadSize), GameSizeConverter.Text(size));
+                Log.Info($"{game.Title} {(RepairOnly != null ? "repaired" : "updated")} by pieces: {plan!.Changed.Count} of {plan.Files.Count} files, {plan.DownloadSize} of {size} bytes");
+                MainWindowViewModel.Instance.AppBarText = RepairOnly != null
+                    ? Loc.F("The files of '{0}' are back: {1} downloaded", game.Title, GameSizeConverter.Text(plan.DownloadSize))
+                    : Loc.F("'{0}' is up to date: {1} downloaded instead of {2}", game.Title, GameSizeConverter.Text(plan.DownloadSize), GameSizeConverter.Text(size));
                 DeletePieces();
                 try { await CacheHelper.CreateOfflineCacheAsync(game); }
                 catch (Exception ex) { Log.Ignored(ex); }
@@ -134,7 +136,7 @@ namespace gamevault.UserControls
                     shown.Restart();
                     int percent = total == 0 ? 0 : (int)(done * 100 / total);
                     Dispatcher.UIThread.Post(() => { if (!cancel.IsCancellationRequested) ViewModel.GameDownloadProgress = Math.Min(99, percent); });
-                }, cancel);
+                }, cancel, RepairOnly);
                 if (plan == null || plan.DownloadSize > size * PiecesWorthIt)
                     return null;
                 if (FreeSpace(m_DownloadPath) is long free && free < plan.ExtractedSize)

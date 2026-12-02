@@ -171,6 +171,20 @@ namespace gamevault.UserControls
             return File.Exists(archive) && !File.Exists(Path.Combine(m_DownloadPath, "gamevault-metadata"));
         }
 
+        /// <summary>
+        /// A repair out of the archive still downloaded for this installation (a .7z, a .rar: no update by pieces):
+        /// extracted again and put over the installation as an update, nothing downloaded. False when it can not.
+        /// </summary>
+        internal bool RepairFromArchive(string installationDirectory, IReadOnlySet<string> repair, bool play)
+        {
+            if (IsBusy() || DownloadQueue.IsWaiting(this) || !HasDownloadedFiles()
+                || !string.Equals(Path.GetFullPath(ViewModel.InstallPath ?? ""), Path.GetFullPath(installationDirectory), StringComparison.OrdinalIgnoreCase))
+                return false;
+            (IsUpdate, RepairOnly, PlayWhenInstalled) = (true, repair, play);
+            _ = Extract();
+            return true;
+        }
+
         /// <summary>Continues a finished download (or extraction) up to the start of the game.</summary>
         public async Task ContinueToPlay()
         {
@@ -915,6 +929,9 @@ namespace gamevault.UserControls
             {
                 result = await sevenZipHelper.ExtractArchive(Path.Combine(m_DownloadPath, files[0].Name), Path.Combine(m_DownloadPath, "Extract"));
             }
+            // Before the disc images are opened: they change what the folder holds
+            if (result == 0 && !useTar && !await KeepsTheFilesTheAntivirusTookAsync(extractDirectory))
+                return;
             if (result == 0)
                 result = await OpenDiscImages(extractDirectory);
             if (result == 0)
@@ -1313,6 +1330,61 @@ namespace gamevault.UserControls
             }
         }
         /// <summary>The executable named in the game's metadata becomes the one Play starts.</summary>
+        private bool antivirusExtractedAgain;
+
+        /// <summary>
+        /// Windows: files of the archive that are not in the extraction (Defender took them away as they were
+        /// written). The player allows the folder (the files come out of the quarantine, else the archive is
+        /// extracted again), goes on without them, or stops. False: the installation stops here.
+        /// </summary>
+        private async Task<bool> KeepsTheFilesTheAntivirusTookAsync(string extractDirectory)
+        {
+            if (!Helper.Platform.Antivirus.CanAskDefender || sevenZipHelper.ArchiveFiles.Count == 0
+                || Preferences.Get(AppConfigKey.CheckRemovedFiles, LoginManager.Instance.GetUserProfile().UserConfigFile) == "0")
+                return true;
+            // Defender acts once a file is closed
+            await Task.Delay(1500);
+            List<string> gone = await Task.Run(() => GameVault.Core.Library.RemovedFiles.Missing(extractDirectory, sevenZipHelper.ArchiveFiles));
+            if (gone.Count == 0)
+                return true;
+            Log.Info($"{gone.Count} file(s) of {ViewModel.Game?.Title} are gone after the extraction (antivirus): {string.Join(", ", gone.Take(5))}");
+            string folder = Helper.Platform.Antivirus.LibraryFolderOf(m_DownloadPath);
+            AntivirusChoice choice = antivirusExtractedAgain ? AntivirusChoice.Without
+                : await AntivirusPopup.AskAsync(ViewModel.Game?.Title ?? "", gone, true, folder);
+            if (choice == AntivirusChoice.Without)
+                return true;
+            if (choice == AntivirusChoice.Cancel)
+            {
+                ViewModel.State = "Installation stopped: your antivirus took files of the game away";
+                ViewModel.ExtractionUIVisibility = false;
+                uiBtnExtract.IsEnabled = true;
+                PlayWhenInstalled = false;
+                return false;
+            }
+            try
+            {
+                await Helper.Platform.Antivirus.AllowAndRestoreAsync(new[] { folder }, gone.Select(path => Path.Combine(extractDirectory, path.Replace('/', Path.DirectorySeparatorChar))));
+            }
+            catch (InvalidOperationException ex)
+            {
+                MainWindowViewModel.Instance.AppBarText = ex.Message;
+                ViewModel.State = "Installation stopped: your antivirus took files of the game away";
+                ViewModel.ExtractionUIVisibility = false;
+                uiBtnExtract.IsEnabled = true;
+                PlayWhenInstalled = false;
+                return false;
+            }
+            int still = GameVault.Core.Library.RemovedFiles.Missing(extractDirectory, gone).Count;
+            Helper.Platform.Antivirus.Remember(new Helper.Platform.AntivirusRemoval(ViewModel.Game?.Title ?? "", gone.Count, gone.Count - still, DateTime.UtcNow));
+            if (still == 0)
+                return true;
+            // The folder is allowed now: an extraction keeps every file
+            antivirusExtractedAgain = true;
+            try { await Extract(); }
+            finally { antivirusExtractedAgain = false; }
+            return false;
+        }
+
         private void ApplyLaunchExecutableFromMetadata()
         {
             if (!string.IsNullOrWhiteSpace(ViewModel.Game?.Metadata?.LaunchExecutable) && Directory.Exists(ViewModel.InstallPath))
@@ -1337,6 +1409,8 @@ namespace gamevault.UserControls
         #region Update
         /// <summary>Downloads the newer build of an installed game and replaces the installed one with it.</summary>
         public bool IsUpdate { get; set; }
+        /// <summary>A repair of the installed version (an antivirus took files away): only these files are read and fetched.</summary>
+        public IReadOnlySet<string>? RepairOnly { get; set; }
 
         /// <param name="arrived">Where the new files are; the extracted archive when null.</param>
         /// <param name="pieces">An update by pieces: <paramref name="arrived"/> only has the files that changed.</param>
@@ -1369,8 +1443,9 @@ namespace gamevault.UserControls
                 var newFiles = await Task.Run(() => GameVault.Core.Library.InstallManifest.ApplyUpdate(extracted, files, oldFiles, pieces?.Files.Select(file => file.Path).ToList()));
                 GameVault.Core.Library.InstallManifest.Write(ViewModel.InstallPath, newFiles);
                 // The checksums spare the next update by pieces the reading of every file; after a whole archive they are not known
+                // The files a repair took as they were keep their known checksum (unchanged since), else none: nothing says it is the zip's
                 if (pieces != null)
-                    await Task.Run(() => GameVault.Core.Downloads.FileSums.Write(ViewModel.InstallPath, files, pieces.Files));
+                    await Task.Run(() => GameVault.Core.Downloads.FileSums.Write(ViewModel.InstallPath, files, pieces.Files.Where(file => !pieces.Unchecked.Contains(file.Path)), kept: pieces.Unchecked));
                 else
                     File.Delete(Path.Combine(ViewModel.InstallPath, GameVault.Core.Downloads.FileSums.FileName));
                 try { Directory.Delete(extracted, true); }
@@ -1386,10 +1461,18 @@ namespace gamevault.UserControls
                 IsUpdate = false;
                 ViewModel.State = "Updated";
                 ViewModel.InstallationStepperProgress = 2;
-                MainWindowViewModel.Instance.AppBarText = Loc.F("'{0}' is up to date{1}", ViewModel.Game?.Title, (string.IsNullOrEmpty(ViewModel.Game?.Version) ? "" : $" ({ViewModel.Game.Version})"));
+                MainWindowViewModel.Instance.AppBarText = RepairOnly != null
+                    ? Loc.F("The files of '{0}' are back", ViewModel.Game?.Title)
+                    : Loc.F("'{0}' is up to date{1}", ViewModel.Game?.Title, (string.IsNullOrEmpty(ViewModel.Game?.Version) ? "" : $" ({ViewModel.Game.Version})"));
                 InstallViewModel.Instance.ReplaceInstalledGame(ViewModel.Game!);
                 if (SettingsViewModel.Instance.AutoDeletePortableGameFiles)
                     await DeleteFile(false);
+                // "Repair and play"
+                if (PlayWhenInstalled && ViewModel.Game != null)
+                {
+                    PlayWhenInstalled = false;
+                    await InstallUserControl.PlayGame(ViewModel.Game.ID);
+                }
             }
             catch (Exception ex)
             {

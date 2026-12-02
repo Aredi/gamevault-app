@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="clr-namespace:gamevault.Localization"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="gamevault.UserControls.AntivirusPopup"
+             Width="620" Focusable="True">
+    <!-- An antivirus took files of a game away: allow the folder and take them back, or put them back otherwise -->
+    <Border Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1" CornerRadius="18">
+        <StackPanel Margin="24,20,24,22" Spacing="14">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <Path Data="{StaticResource IconWarning}" Fill="{DynamicResource Brush.Warning}" Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center" />
+                <TextBlock x:Name="uiTitle" Classes="sectionTitle" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="530" />
+            </StackPanel>
+            <TextBlock x:Name="uiText" TextWrapping="Wrap" FontSize="14" />
+            <Border CornerRadius="10" Background="{DynamicResource Brush.Surface}" Padding="12,8">
+                <ScrollViewer MaxHeight="120" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl x:Name="uiFiles">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <TextBlock Text="{Binding}" FontFamily="Consolas,Menlo,monospace" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,2" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+            <!-- What "allow" does, step by step -->
+            <StackPanel x:Name="uiSteps" Spacing="6">
+                <TextBlock x:Name="uiStep1" TextWrapping="Wrap" FontSize="13" />
+                <TextBlock x:Name="uiStep2" TextWrapping="Wrap" FontSize="13" />
+            </StackPanel>
+            <TextBlock x:Name="uiCaution" Classes="muted" TextWrapping="Wrap" FontSize="12"
+                       Text="{l:T 'Defender often flags modified games and emulators by mistake. Allow the folder only if you trust the games of the server.'}" />
+            <WrapPanel HorizontalAlignment="Right">
+                <Button x:Name="uiCancel" Classes="ghost" Margin="0,0,10,0" Click="Cancel_Click" />
+                <Button x:Name="uiWithout" Classes="ghost" Margin="0,0,10,0" Click="Without_Click" />
+                <Button x:Name="uiAllow" Classes="action" Click="Allow_Click" />
+            </WrapPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

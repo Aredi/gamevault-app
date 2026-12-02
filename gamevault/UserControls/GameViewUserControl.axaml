@@ -282,6 +282,21 @@
                                     <Path Data="{StaticResource IconInstalledGamesSettings}" Width="18" Height="18" />
                                 </Button>
                             </WrapPanel>
+                            <!-- Files of the installation an antivirus took away: the game would not start -->
+                            <Border x:Name="uiRemoved" IsVisible="False" CornerRadius="14" Padding="16,12" Margin="0,0,0,10" MaxWidth="640" HorizontalAlignment="Left"
+                                    Background="{DynamicResource Brush.Glass}" BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1">
+                                <StackPanel Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Path Data="{StaticResource IconWarning}" Fill="{DynamicResource Brush.Warning}" Width="18" Height="18" Stretch="Uniform" />
+                                        <TextBlock x:Name="uiRemovedTitle" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="uiRemovedFiles" FontFamily="Consolas,Menlo,monospace" FontSize="12.5" TextWrapping="Wrap" Opacity="0.85" />
+                                    <WrapPanel>
+                                        <Button x:Name="uiRemovedAllow" Classes="action" Margin="0,0,10,0" Click="RemovedAllow_Click" Content="{l:T 'Allow the games folder and repair'}" />
+                                        <Button x:Name="uiRemovedFetch" Classes="ghost" Click="RemovedFetch_Click" Content="{l:T 'Only put the files back'}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
                             <!-- Play started a launcher, an error or nothing: the player picks the program of the game -->
                             <!-- On a pill: readable whatever the colors of the artwork behind -->
                             <WrapPanel IsVisible="{Binding IsInstalled}">

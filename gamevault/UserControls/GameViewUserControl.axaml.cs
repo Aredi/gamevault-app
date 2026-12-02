@@ -110,6 +110,7 @@ namespace gamevault.UserControls
                 ViewModel.IsInstalled = IsGameInstalled(ViewModel.Game);
                 ViewModel.IsDownloaded = IsGameDownloaded(ViewModel.Game);
                 ViewModel.IsUpdateAvailable = HasUpdate(ViewModel.Game);
+                _ = ShowRemovedFilesAsync();
                 PrepareMarkdownElements();
                 _ = Task.Run(async () =>
                 {
@@ -234,6 +235,40 @@ namespace gamevault.UserControls
             ((Control)sender).IsEnabled = true;
         }
         #endregion
+
+        /// <summary>The files of the installation an antivirus took away, said before Play fails.</summary>
+        internal async Task ShowRemovedFilesAsync()
+        {
+            uiRemoved.IsVisible = false;
+            string? path = InstallViewModel.Instance.InstalledGames.FirstOrDefault(g => g.Key.ID == ViewModel.Game?.ID).Value;
+            if (path == null || !Antivirus.CanAskDefender || !SettingsViewModel.Instance.CheckRemovedFiles)
+                return;
+            List<string> removed = await Antivirus.MissingAsync(path);
+            if (removed.Count == 0 || InstallViewModel.Instance.InstalledGames.FirstOrDefault(g => g.Key.ID == ViewModel.Game?.ID).Value != path)
+                return;
+            uiRemovedTitle.Text = Loc.F("Your antivirus took {0} of this game away", Antivirus.Count(removed.Count));
+            uiRemovedFiles.Text = string.Join("\n", removed.Take(4)) + (removed.Count > 4 ? "\n" + Loc.F("and {0} others", removed.Count - 4) : "");
+            uiRemovedAllow.IsVisible = Antivirus.CanAskDefender;
+            uiRemovedFetch.Classes.Set("action", !Antivirus.CanAskDefender);
+            uiRemoved.IsVisible = true;
+        }
+
+        private async void RemovedAllow_Click(object? sender, RoutedEventArgs e) => await RepairRemovedAsync(true);
+        private async void RemovedFetch_Click(object? sender, RoutedEventArgs e) => await RepairRemovedAsync(false);
+
+        private async Task RepairRemovedAsync(bool allow)
+        {
+            var installed = InstallViewModel.Instance.InstalledGames.FirstOrDefault(g => g.Key.ID == ViewModel.Game?.ID);
+            if (installed.Value == null || ViewModel.Game == null)
+                return;
+            uiRemoved.IsEnabled = false;
+            try
+            {
+                if (await Antivirus.RepairAsync(ViewModel.Game, installed.Value, allow, play: false))
+                    await ShowRemovedFilesAsync();
+            }
+            finally { uiRemoved.IsEnabled = true; }
+        }
 
         private bool IsGameInstalled(Game? game)
         {

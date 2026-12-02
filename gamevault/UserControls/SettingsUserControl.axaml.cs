@@ -734,5 +734,36 @@ namespace gamevault.UserControls
             ViewModel.IsToolDownloadRunning = false;
         }
         #endregion
+    
+        /// <summary>The folders Defender may take files away from, and the latest removals.</summary>
+        private void LoadAntivirus()
+        {
+            var folders = Antivirus.LibraryFolders().Select(folder => new AntivirusFolder(Loc.T("Games folder"), folder, Antivirus.IsAllowed(folder))).ToList();
+            folders.Add(new AntivirusFolder(Loc.T("Emulators folder"), Antivirus.EmulatorsFolder, Antivirus.IsAllowed(Antivirus.EmulatorsFolder)));
+            uiAntivirusFolders.ItemsSource = folders;
+            var history = Antivirus.History.Take(5).ToList();
+            uiAntivirusHistory.ItemsSource = history;
+            uiAntivirusHistoryRow.IsVisible = history.Count > 0;
+        }
+
+        private void Antivirus_Attached(object? sender, Avalonia.VisualTreeAttachmentEventArgs e) => LoadAntivirus();
+
+        private async void AllowFolder_Click(object? sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { DataContext: AntivirusFolder folder } button)
+                return;
+            button.IsEnabled = false;
+            try
+            {
+                await Antivirus.AllowAndRestoreAsync(new[] { folder.Path }, Array.Empty<string>());
+                MainWindowViewModel.Instance.AppBarText = Loc.F("{0} is allowed in Microsoft Defender", folder.Path);
+            }
+            catch (InvalidOperationException ex) { MainWindowViewModel.Instance.AppBarText = ex.Message; }
+            button.IsEnabled = true;
+            LoadAntivirus();
+        }
     }
+
+    /// <summary>A folder of the Antivirus section: allowed in Defender by SanctuaryVault, or not yet.</summary>
+    public sealed record AntivirusFolder(string Title, string Path, bool Allowed);
 }

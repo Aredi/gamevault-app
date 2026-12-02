@@ -110,6 +110,7 @@ namespace gamevault.Helper
             string error = await errorTask;
             await process.WaitForExitAsync();
             ExtractedSize = SumSizes(output);
+            ArchiveFiles = GameVault.Core.Library.RemovedFiles.InListing(output);
             if (error.Contains("encrypted", StringComparison.OrdinalIgnoreCase) || output.Contains("Encrypted = +"))
             {
                 result = true;

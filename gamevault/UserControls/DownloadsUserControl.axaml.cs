@@ -188,7 +188,9 @@ namespace gamevault.UserControls
         /// (saves, settings and the Wine prefix stay).
         /// </summary>
         /// <returns>True when the update was queued.</returns>
-        public async Task<bool> UpdateGame(Game game)
+        /// <param name="repair">A repair of the installed version: only these files (missing, or taken back from the antivirus) are read and fetched.</param>
+        /// <param name="play">The game starts once its files are in place.</param>
+        public async Task<bool> UpdateGame(Game game, IReadOnlySet<string>? repair = null, bool play = false)
         {
             KeyValuePair<Game, string> installed = InstallViewModel.Instance.InstalledGames.FirstOrDefault(g => g.Key.ID == game.ID);
             if (installed.Key == null || !Directory.Exists(installed.Value))
@@ -209,6 +211,12 @@ namespace gamevault.UserControls
                     MainWindowViewModel.Instance.AppBarText = Loc.F("'{0}' is already being downloaded", game.Title);
                     return false;
                 }
+                // A repair of a game that can not be read by pieces: its archive is still here, no need to download it again
+                if (repair != null && !IsByPieces(game) && existing.RepairFromArchive(installed.Value, repair, play))
+                {
+                    MainWindowViewModel.Instance.AppBarText = Loc.F("The missing files of '{0}' are put back", game.Title);
+                    return true;
+                }
                 // The archive of the old version is not needed anymore
                 DownloadQueue.Remove(existing);
                 await existing.DeleteFile(confirm: false);
@@ -218,15 +226,22 @@ namespace gamevault.UserControls
             string? root = Directory.GetParent(installed.Value)?.Parent?.Parent?.FullName;
             if (root == null)
                 return false;
-            if (!IsEnoughDriveSpaceAvailable(Convert.ToInt64(game.Size), root))
+            // A repair by pieces checks its own space: it needs a few files, not the game (other archives come whole)
+            if ((repair == null || !IsByPieces(game)) && !IsEnoughDriveSpaceAvailable(Convert.ToInt64(game.Size), root))
             {
                 MainWindowViewModel.Instance.AppBarText = Loc.F("Not enough space available to update '{0}'", game.Title);
                 return false;
             }
-            DownloadsViewModel.Instance.DownloadedGames.Insert(0, new GameDownloadUserControl(game, root, true, installed.Value, isUpdate: true));
-            MainWindowViewModel.Instance.AppBarText = Loc.F("'{0}' is updated{1}, your saves and settings are kept", game.Title, (string.IsNullOrEmpty(game.Version) ? "" : Loc.F(" to {0}", game.Version)));
+            DownloadsViewModel.Instance.DownloadedGames.Insert(0, new GameDownloadUserControl(game, root, true, installed.Value, isUpdate: true) { RepairOnly = repair, PlayWhenInstalled = play });
+            MainWindowViewModel.Instance.AppBarText = repair != null
+                ? Loc.F("The missing files of '{0}' are put back", game.Title)
+                : Loc.F("'{0}' is updated{1}, your saves and settings are kept", game.Title, (string.IsNullOrEmpty(game.Version) ? "" : Loc.F(" to {0}", game.Version)));
             return true;
         }
+        /// <summary>A portable game in a .zip: updated, or repaired, by pieces.</summary>
+        internal static bool IsByPieces(Game game) => game.Type is GameType.WINDOWS_PORTABLE or GameType.LINUX_PORTABLE
+            && string.Equals(Path.GetExtension(game.Path), ".zip", StringComparison.OrdinalIgnoreCase);
+
         /// <param name="unattended">Asked from elsewhere (remote install): nobody answers questions, the last
         /// install location is used and a game already downloaded stays as it is.</param>
         /// <returns>Null when the download was added, else why not (also shown in the app bar).</returns>

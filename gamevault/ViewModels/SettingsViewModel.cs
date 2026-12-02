@@ -405,6 +405,16 @@ namespace gamevault.ViewModels
                 Preferences.Set(AppConfigKey.AutoDeletePortable, stringValue, userConfigFile);
             }
         }
+        /// <summary>Windows: after an extraction, the files an antivirus took away are told (on unless turned off).</summary>
+        public bool CheckRemovedFiles
+        {
+            get => Preferences.Get(AppConfigKey.CheckRemovedFiles, userConfigFile) != "0";
+            set
+            {
+                Preferences.Set(AppConfigKey.CheckRemovedFiles, value ? "1" : "0", userConfigFile);
+                OnPropertyChanged();
+            }
+        }
         public bool RetainLibarySortByAndOrderBy
         {
             get { return retainLibarySortByAndOrderBy; }

@@ -458,6 +458,21 @@ namespace gamevault.UserControls
                 MainWindowViewModel.Instance.AppBarText = Loc.F("Can not find part of '{0}'", path);
                 return;
             }
+            // Files of the installation gone (an antivirus took them away): the game would not start, or badly
+            // (Windows only, where Defender takes files away; the player may also have removed some himself: he can play anyway)
+            List<string> removed = Helper.Platform.Antivirus.CanAskDefender && SettingsViewModel.Instance.CheckRemovedFiles
+                ? await Helper.Platform.Antivirus.MissingAsync(path) : new();
+            if (removed.Count > 0)
+            {
+                AntivirusChoice choice = await AntivirusPopup.AskAsync(result.Key.Title ?? "", removed, false, Helper.Platform.Antivirus.LibraryFolderOf(path));
+                if (choice == AntivirusChoice.Cancel)
+                    return;
+                if (choice != AntivirusChoice.PlayAnyway)
+                {
+                    await Helper.Platform.Antivirus.RepairAsync(result.Key, path, choice == AntivirusChoice.Allow, play: true);
+                    return;
+                }
+            }
             if (SettingsViewModel.Instance.CloudSaves)
             {
                 MainWindowViewModel.Instance.AppBarText = Loc.T("Syncing cloud save...");
