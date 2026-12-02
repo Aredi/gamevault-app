@@ -2310,6 +2310,8 @@
   "The game runs on this device.": "Le jeu tourne déjà sur cet appareil.",
   "This game can not be taken over: close it on the other device.": "Ce jeu ne peut pas être repris en cours : fermez-le sur l'autre appareil.",
   "The game is not running anymore.": "Le jeu ne tourne plus.",
+  "Another device is taking the game over.": "Un autre appareil est en train de reprendre le jeu.",
+  "{0} could not close the game and send its saves.": "{0} n'a pas pu fermer le jeu et envoyer ses sauvegardes.",
   "Apply the {0} crack at the end of the installation": "Appliquer le correctif {0} à la fin de l'installation",
   "Folder '{0}' found in the game's files · {1}. The files it replaces are kept: you can put them back from the game's settings.": "Dossier '{0}' trouvé dans les fichiers du jeu · {1}. Les fichiers qu'il remplace sont gardés de côté : vous pourrez les remettre depuis les réglages du jeu.",
   "The crack of '{0}' could not be applied: {1}": "Le correctif de '{0}' n'a pas pu être appliqué : {1}",

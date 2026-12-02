@@ -51,6 +51,8 @@ namespace gamevault.Helper
             [JsonPropertyName("toDevice")] public string ToDevice { get; set; } = "";
             [JsonPropertyName("toName")] public string ToName { get; set; } = "";
             [JsonPropertyName("status")] public string Status { get; set; } = "";
+            [JsonPropertyName("platform")] public string Platform { get; set; } = "";
+            [JsonPropertyName("romId")] public int RomId { get; set; }
         }
 
         private sealed class State
@@ -61,6 +63,8 @@ namespace gamevault.Helper
 
         /// <summary>A takeover not answered in this time: the game starts from the saves the cloud has.</summary>
         internal static TimeSpan WaitForOther = TimeSpan.FromSeconds(30);
+        /// <summary>Once the other device said it closes the game: the time its saves have to go (under the service's 2 minutes).</summary>
+        internal static TimeSpan WaitForSaves = TimeSpan.FromSeconds(90);
         /// <summary>How often the device playing looks whether another one takes over (each minute it says it still plays).</summary>
         internal static TimeSpan LookEvery = TimeSpan.FromSeconds(5);
 
@@ -115,9 +119,18 @@ namespace gamevault.Helper
         internal static bool ResumesExactly(string platform) =>
             RetroArchManager.QuickResume && RetroSystems.All.TryGetValue(platform, out RetroSystem? system) && RetroComfort.ResumeCores.Contains(system.Core);
 
-        private static CancellationTokenSource? watching;
-        private static Task? closing;
-        private static string? handedTo;
+        /// <summary>A game running here: its watcher, and the takeover that closes it.</summary>
+        private sealed class Playing
+        {
+            public readonly CancellationTokenSource Watch = new();
+            public Task? Closing;
+            public Handoff? HandedTo;
+        }
+
+        /// <summary>The games running here, by platform and RomM id (two may run at once).</summary>
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Playing> playing = new();
+
+        private static string KeyOf(RetroGame game) => $"{game.Platform.Slug}:{game.Id}";
 
         private static async Task SayAsync(RetroGame game, bool running, bool exact)
         {
@@ -131,15 +144,18 @@ namespace gamevault.Helper
         }
 
         /// <summary>A game started here (with the cloud saves on: without them nothing goes to the other devices).</summary>
-        /// <param name="close">Quits it as its player would, its moment saved: done once the emulator is gone.</param>
-        public static void Started(RetroGame game, Func<Task> close)
+        /// <param name="close">Quits it as its player would, its moment saved: done once the emulator is gone; false when it could not be closed.</param>
+        public static void Started(RetroGame game, Func<Task<bool>> close)
         {
             if (!SettingsViewModel.Instance.CloudSaves)
                 return;
-            watching?.Cancel();
-            var watch = watching = new CancellationTokenSource();
-            closing = null;
-            handedTo = null;
+            var mine = new Playing();
+            playing.AddOrUpdate(KeyOf(game), mine, (_, before) =>
+            {
+                before.Watch.Cancel();
+                return mine;
+            });
+            var watch = mine.Watch;
             _ = Task.Run(async () =>
             {
                 DateTime said = DateTime.MinValue;
@@ -152,16 +168,37 @@ namespace gamevault.Helper
                             await SayAsync(game, running: true, exact: false);
                             said = DateTime.UtcNow;
                         }
-                        if (await AskedAsync() is Handoff handoff && !watch.IsCancellationRequested)
+                        // A takeover of another game running here is that game's
+                        if (await AskedAsync() is Handoff handoff && (handoff.Platform == "" || handoff.Platform == game.Platform.Slug && handoff.RomId == game.Id)
+                            && !watch.IsCancellationRequested)
                         {
                             Log.Info($"{game.Name}: taken over by {handoff.ToName}");
-                            handedTo = handoff.ToName;
-                            await AnswerAsync(handoff, "closing");
-                            closing = close();
-                            return;
+                            // Set before the game can end: its end waits for the close
+                            var closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                            mine.Closing = closed.Task;
+                            mine.HandedTo = handoff;
+                            bool done = false;
+                            try
+                            {
+                                await AnswerAsync(handoff, "closing");
+                                done = await close();
+                            }
+                            finally { closed.TrySetResult(done); }
+                            if (done)
+                                return;
+                            // Still running here: the other device is told, this one goes on watching
+                            Log.Info($"{game.Name}: could not be closed for {handoff.ToName}");
+                            mine.HandedTo = null;
+                            mine.Closing = null;
+                            await AnswerAsync(handoff, "failed");
                         }
                     }
-                    catch (Exception ex) { Log.Ignored(ex); }
+                    catch (Exception ex)
+                    {
+                        Log.Ignored(ex);
+                        mine.HandedTo = null;
+                        mine.Closing = null;
+                    }
                     try { await Task.Delay(LookEvery, watch.Token); } catch (OperationCanceledException) { return; }
                 }
             });
@@ -181,10 +218,12 @@ namespace gamevault.Helper
         }
 
         /// <summary>The game closed: once a takeover closed it, its emulator's last process gone too (its moment written).</summary>
-        public static async Task ClosedAsync()
+        public static async Task ClosedAsync(RetroGame game)
         {
-            watching?.Cancel();
-            if (closing is Task close)
+            if (!playing.TryGetValue(KeyOf(game), out Playing? mine))
+                return;
+            mine.Watch.Cancel();
+            if (mine.Closing is Task close)
             {
                 try { await close; }
                 catch (Exception ex) { Log.Ignored(ex); }
@@ -196,16 +235,26 @@ namespace gamevault.Helper
         {
             if (!SettingsViewModel.Instance.CloudSaves)
                 return;
-            string? to = handedTo;
-            handedTo = null;
-            closing = null;
-            bool exact = false;
-            try { exact = ResumesExactly(game) && !await Task.Run(() => RetroCloudSaves.Of(game).ChangedSinceSync); }
+            Handoff? to = null;
+            if (playing.TryGetValue(KeyOf(game), out Playing? mine) && playing.TryRemove(new(KeyOf(game), mine)))
+                to = mine.HandedTo;
+            bool sent = true;
+            try
+            {
+                var saves = RetroCloudSaves.Of(game);
+                sent = !await Task.Run(() => saves.HasFiles && saves.ChangedSinceSync);
+            }
             catch (Exception ex) { Log.Ignored(ex); }
-            try { await SayAsync(game, running: false, exact); }
+            // Its saves did not go: the other device is told, it would play older ones
+            if (to != null && !sent)
+            {
+                try { await AnswerAsync(to, "failed"); }
+                catch (Exception ex) { Log.Ignored(ex); }
+            }
+            try { await SayAsync(game, running: false, ResumesExactly(game) && sent); }
             catch (Exception ex) { Log.Ignored(ex); }
-            if (to != null)
-                MainWindowViewModel.Instance.AppBarText = Loc.F("Your game goes on on {0}: it was closed here and its saves were sent.", to);
+            if (to != null && sent)
+                MainWindowViewModel.Instance.AppBarText = Loc.F("Your game goes on on {0}: it was closed here and its saves were sent.", to.ToName);
         }
 
         [DllImport("libc", SetLastError = true)]
@@ -213,24 +262,30 @@ namespace gamevault.Helper
 
         /// <summary>
         /// Closed as its player would: Windows asks its window to close, elsewhere it is asked to end (SIGTERM, which
-        /// RetroArch takes as its Quit). An AppImage's program may run under the process started: its children are asked
-        /// too, and waited for.
+        /// RetroArch takes as its Quit). An AppImage's program runs under the process started: the programs under it are
+        /// asked (the AppImage then ends and cleans up), the process itself only when alone; all waited for.
         /// </summary>
-        internal static async Task CloseAsync(Process process)
+        /// <returns>False when it could not be asked, or still runs after the wait.</returns>
+        internal static async Task<bool> CloseAsync(Process process)
         {
+            // Ended already: its id may be another program's now
+            if (process.HasExited)
+                return true;
             if (OperatingSystem.IsWindows())
             {
-                if (!process.CloseMainWindow())
-                    Log.Info("The game's window could not be asked to close");
-                return;
+                if (process.CloseMainWindow())
+                    return true;
+                Log.Info("The game's window could not be asked to close");
+                return false;
             }
-            var tree = new List<int> { process.Id };
-            tree.AddRange(Descendants(process.Id));
-            foreach (int pid in tree)
+            List<int> under = Descendants(process.Id);
+            foreach (int pid in under.Count > 0 ? under : new List<int> { process.Id })
                 kill(pid, 15);
             DateTime until = DateTime.UtcNow.AddSeconds(20);
-            while (DateTime.UtcNow < until && tree.Any(pid => Directory.Exists($"/proc/{pid}") || OperatingSystem.IsMacOS() && kill(pid, 0) == 0))
+            bool Alive() => !process.HasExited || under.Any(pid => Directory.Exists($"/proc/{pid}") || OperatingSystem.IsMacOS() && kill(pid, 0) == 0);
+            while (DateTime.UtcNow < until && Alive())
                 await Task.Delay(200);
+            return !Alive();
         }
 
         /// <summary>The processes started under it (Linux: read from /proc).</summary>
@@ -319,13 +374,16 @@ namespace gamevault.Helper
                 if (status is "closing" or "ready" && !told)
                 {
                     told = true;
+                    // Its saves may be slow to go: waited for longer
+                    until = DateTime.UtcNow + WaitForSaves;
                     closingThere();
                 }
+                // Not closed there, or its saves not sent: not played here over older ones
+                if (status == "failed")
+                    return (TakeOver.Refused, Loc.F("{0} could not close the game and send its saves.", session.DeviceName));
                 // Ended there, or it stopped by itself meanwhile
                 if (status == "ready" || state?.Session is { Running: false })
                     return (TakeOver.Ready, null);
-                if (status == "failed")
-                    break;
             }
             return (TakeOver.NotAnswered, null);
         }

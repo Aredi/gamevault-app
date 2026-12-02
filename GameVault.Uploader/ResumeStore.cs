@@ -24,7 +24,8 @@ namespace GameVault.Uploader
         public sealed record Session(string DeviceId, string DeviceName, string Platform, int RomId, string Name, string PlatformName,
             bool Running, bool Exact, bool CanHandOff, DateTimeOffset At, DateTimeOffset Since);
 
-        public sealed record Handoff(string Id, string FromDevice, string ToDevice, string ToName, string Status, DateTimeOffset At);
+        /// <param name="Platform">The game taken over (its device may run two).</param>
+        public sealed record Handoff(string Id, string FromDevice, string ToDevice, string ToName, string Status, DateTimeOffset At, string Platform, int RomId);
 
         private sealed class Entry
         {
@@ -80,7 +81,7 @@ namespace GameVault.Uploader
             }
         }
 
-        public enum AskResult { Asked, NotRunning, SameDevice, CannotHandOff }
+        public enum AskResult { Asked, NotRunning, SameDevice, CannotHandOff, Busy }
 
         /// <summary>Another device of the player asks to take over the game running.</summary>
         public (AskResult Result, Handoff? Handoff) Ask(int userId, string deviceId, string deviceName, DateTimeOffset now)
@@ -95,10 +96,14 @@ namespace GameVault.Uploader
                     return (AskResult.SameDevice, null);
                 if (!session.CanHandOff)
                     return (AskResult.CannotHandOff, null);
-                // Asked again from the same device: the same takeover
-                if (entry.Handoff is { } same && same.ToDevice == deviceId && same.FromDevice == session.DeviceId && same.Status is Asked or Closing)
-                    return (AskResult.Asked, same);
-                entry.Handoff = new Handoff(Guid.NewGuid().ToString("N"), session.DeviceId, deviceId, deviceName, Asked, now);
+                if (entry.Handoff is { Status: Asked or Closing } pending && pending.FromDevice == session.DeviceId)
+                {
+                    // Asked again from the same device: the same takeover; another device's is going on
+                    if (pending.ToDevice == deviceId)
+                        return (AskResult.Asked, pending);
+                    return (AskResult.Busy, null);
+                }
+                entry.Handoff = new Handoff(Guid.NewGuid().ToString("N"), session.DeviceId, deviceId, deviceName, Asked, now, session.Platform, session.RomId);
                 return (AskResult.Asked, entry.Handoff);
             }
         }

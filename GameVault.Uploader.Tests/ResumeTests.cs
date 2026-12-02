@@ -33,7 +33,8 @@ namespace GameVault.Uploader.Tests
             string id = asked.GetProperty("id").GetString()!;
             Assert.Equal(HttpStatusCode.NoContent, (await player.GetAsync($"/retro/resume/handoff?device={phone}")).StatusCode);
             JsonElement pending = await JsonOf(await player.GetAsync($"/retro/resume/handoff?device={pc}"));
-            Assert.Equal((id, "Pixel 8"), (pending.GetProperty("id").GetString(), pending.GetProperty("toName").GetString()));
+            Assert.Equal((id, "Pixel 8", "gba", 4242), (pending.GetProperty("id").GetString(), pending.GetProperty("toName").GetString(), pending.GetProperty("platform").GetString(), pending.GetProperty("romId").GetInt32()));
+            Assert.Equal(HttpStatusCode.Conflict, (await player.PostAsJsonAsync("/retro/resume/handoff", new { deviceId = "laptop-0001", deviceName = "Laptop" })).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"/retro/resume/handoff/{id}", new { status = "closing" })).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await player.PutAsJsonAsync($"/retro/resume/handoff/{id}", new { status = "closing" })).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await player.GetAsync($"/retro/resume/handoff?device={pc}")).StatusCode);
@@ -52,6 +53,34 @@ namespace GameVault.Uploader.Tests
             // An emulator of its own can not be closed from afar
             await player.PutAsJsonAsync("/retro/resume/me", Played(phone, "Pixel 8", true, canHandOff: false));
             Assert.Equal(HttpStatusCode.Conflict, (await player.PostAsJsonAsync("/retro/resume/handoff", new { deviceId = pc, deviceName = "PC-SALON" })).StatusCode);
+        }
+
+        [Fact]
+        public void ATakeover_IsOneDevicesAtATime_AndFailedAfterClosing_IsNotReady()
+        {
+            var store = new ResumeStore();
+            DateTimeOffset start = DateTimeOffset.UtcNow;
+            store.Set(7, new ResumeStore.Session("pc-salon-0001", "PC-SALON", "gba", 1, "Zelda", "GBA", true, false, true, start, start));
+            var (asked, handoff) = store.Ask(7, "pixel-8-0001", "Pixel 8", start);
+            Assert.Equal((ResumeStore.AskResult.Asked, "gba", 1), (asked, handoff!.Platform, handoff.RomId));
+
+            // A second device waits for the first one's takeover, asked then closing
+            Assert.Equal(ResumeStore.AskResult.Busy, store.Ask(7, "laptop-0001", "Laptop", start).Result);
+            Assert.True(store.Report(7, handoff.Id, ResumeStore.Closing, start));
+            Assert.Equal(ResumeStore.AskResult.Busy, store.Ask(7, "laptop-0001", "Laptop", start.AddSeconds(30)).Result);
+            Assert.Equal(handoff.Id, store.Ask(7, "pixel-8-0001", "Pixel 8", start.AddSeconds(30)).Handoff!.Id);
+
+            // Its saves not sent: failed, and ending there does not make it ready
+            Assert.True(store.Report(7, handoff.Id, ResumeStore.Failed, start.AddSeconds(40)));
+            store.Set(7, new ResumeStore.Session("pc-salon-0001", "PC-SALON", "gba", 1, "Zelda", "GBA", false, false, true, start.AddSeconds(41), start.AddSeconds(41)));
+            Assert.Equal(ResumeStore.Failed, store.Get(7, start.AddSeconds(42)).Handoff!.Status);
+
+            // A takeover gone silent no longer holds the game
+            store.Set(7, new ResumeStore.Session("pc-salon-0001", "PC-SALON", "gba", 1, "Zelda", "GBA", true, false, true, start.AddSeconds(50), start.AddSeconds(50)));
+            var again = store.Ask(7, "pixel-8-0001", "Pixel 8", start.AddSeconds(50)).Handoff!;
+            Assert.NotEqual(handoff.Id, again.Id);
+            store.Set(7, new ResumeStore.Session("pc-salon-0001", "PC-SALON", "gba", 1, "Zelda", "GBA", true, false, true, start.AddSeconds(50) + ResumeStore.HandoffFor, start));
+            Assert.Equal(ResumeStore.AskResult.Asked, store.Ask(7, "laptop-0001", "Laptop", start.AddSeconds(50) + ResumeStore.HandoffFor).Result);
         }
 
         [Fact]

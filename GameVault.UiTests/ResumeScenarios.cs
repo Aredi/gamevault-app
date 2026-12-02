@@ -104,6 +104,12 @@ namespace GameVault.UiTests
                 Assert.Equal((Resume.TakeOver.Refused, Loc.T("The game is not running anymore.")), await Resume.TakeOverAsync(Resume.Last!, () => { }, CancellationToken.None));
                 server.ResumeRefusal = null;
 
+                // Not closed there, or its saves not sent: not played here
+                taking = Resume.TakeOverAsync(Resume.Last!, () => { }, CancellationToken.None);
+                await Task.Delay(300);
+                server.ResumeHandoff!["status"] = "failed";
+                Assert.Equal((Resume.TakeOver.Refused, Loc.F("{0} could not close the game and send its saves.", "PC-SALON")), await taking);
+
                 // Called off: the other device goes on playing
                 using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Resume.TakeOverAsync(Resume.Last!, () => { }, cancel.Token));
@@ -148,7 +154,7 @@ namespace GameVault.UiTests
 
                 using (var exited = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
                     await emulator.WaitForExitAsync(exited.Token);
-                await Resume.ClosedAsync();
+                await Resume.ClosedAsync(game);
                 Assert.All(under, pid => Assert.False(Directory.Exists($"/proc/{pid}")));
                 Assert.Contains("h2:closing", server.ResumeAnswers);
                 Assert.True(JsonDocument.Parse(server.ResumeSaid.First()).RootElement.GetProperty("running").GetBoolean());

@@ -28,7 +28,7 @@ namespace GameVault.Uploader
             running = s.Running, exact = s.Exact, canHandOff = s.CanHandOff, at = s.At, since = s.Since,
         };
 
-        private static object Shown(ResumeStore.Handoff h) => new { id = h.Id, fromDevice = h.FromDevice, toDevice = h.ToDevice, toName = h.ToName, status = h.Status, at = h.At };
+        private static object Shown(ResumeStore.Handoff h) => new { id = h.Id, fromDevice = h.FromDevice, toDevice = h.ToDevice, toName = h.ToName, status = h.Status, at = h.At, platform = h.Platform, romId = h.RomId };
 
         public static void MapResumeEndpoints(this WebApplication app)
         {
@@ -70,6 +70,7 @@ namespace GameVault.Uploader
                 {
                     ResumeStore.AskResult.Asked => Results.Json(Shown(handoff!)),
                     ResumeStore.AskResult.SameDevice => Results.Json(new { error = "The game runs on this device." }, statusCode: StatusCodes.Status409Conflict),
+                    ResumeStore.AskResult.Busy => Results.Json(new { error = "Another device is taking the game over." }, statusCode: StatusCodes.Status409Conflict),
                     ResumeStore.AskResult.CannotHandOff => Results.Json(new { error = "This game can not be taken over: close it on the other device." }, statusCode: StatusCodes.Status409Conflict),
                     _ => Results.Json(new { error = "The game is not running anymore." }, statusCode: StatusCodes.Status409Conflict),
                 };

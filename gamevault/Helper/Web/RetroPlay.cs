@@ -215,7 +215,7 @@ namespace gamevault.Helper
             {
                 DateTime started = DateTime.UtcNow;
                 await process.WaitForExitAsync();
-                await Resume.ClosedAsync();
+                await Resume.ClosedAsync(game);
                 Raise(Closed, game);
                 TimeSpan ran = DateTime.UtcNow - started;
                 string? failure = FailureOf(process.ExitCode, ran, StandaloneEmulator.Of(game)?.Name ?? "RetroArch");
