@@ -91,6 +91,7 @@ namespace GameVault.UiTests
                 await MainWindowViewModel.Instance.Downloads.TryStartDownload(game);
                 string exe = Path.Combine(session.DownloadFolder(game), "Extract", "game.exe");
                 await TestSession.WaitUntil(() => File.Exists(exe), Timeout, "the archive to be extracted with the game's password");
+                Assert.Null(DialogService.Current);
             }
             finally
             {

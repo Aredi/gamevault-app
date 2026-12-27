@@ -43,7 +43,7 @@ namespace gamevault.UserControls
         private void PlayTrailer_Click(object? sender, RoutedEventArgs e)
         {
             if (ViewModel.Game?.Metadata is GameMetadata metadata && TrailerPopup.HasVideos(metadata))
-                MainWindowViewModel.Instance.OpenPopup(new TrailerPopup(metadata, ViewModel.Game.Metadata?.Title ?? ViewModel.Game.Title));
+                TrailerPopup.Open(metadata, ViewModel.Game.Metadata?.Title ?? ViewModel.Game.Title);
         }
         private void PreviousScreenshot_Click(object? sender, RoutedEventArgs e) => ViewModel.MoveScreenshot(-1);
         private void NextScreenshot_Click(object? sender, RoutedEventArgs e) => ViewModel.MoveScreenshot(1);

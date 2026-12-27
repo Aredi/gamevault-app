@@ -17,7 +17,8 @@
 > - Cloud save conflicts between computers are detected and resolved by the user instead of overwriting saves; replaced saves are kept in a history.
 > - French translation (Settings → Application → Language).
 > - A new interface that puts the games and their covers first: a showcase (featured game, continue playing, recently added, collections), a gallery with adjustable cover size or a shelf layout, game pages in the colors of their cover, a foldable navigation bar, the same style for downloads, community and settings.
-> - Quick search with Ctrl+K (games, pages, actions). For the TV and gamepads, use Playnite (Fullscreen mode) with the GameVault extension.
+> - Quick search with Ctrl+K (games, pages, actions).
+> - Living-room mode for the TV and the Steam Deck: the whole client with a gamepad, on the whole screen (F11 or the bar's *Living-room mode*). Playnite's Fullscreen mode works too, with the GameVault extension.
 > - .NET 10, smaller packages, end-to-end UI tests in CI.
 >
 > If you enjoy GameVault, please consider supporting the original developers (see below).
@@ -42,7 +43,10 @@ On Linux, Windows games need Wine, or [umu-launcher](https://github.com/Open-Win
 
 1. Switch to the Desktop Mode: Steam button → *Power* → *Switch to Desktop*.
 2. Download [`SanctuaryVault-SteamDeck.desktop`](https://github.com/Aredi/gamevault-app/releases/latest/download/SanctuaryVault-SteamDeck.desktop), then double-click it and choose *Execute* (or *Continue*). If Firefox saved it as `.desktop.download`, rename it first to remove `.download`.
-3. Back in the Gaming Mode, SanctuaryVault is in *Library* → *Non-Steam*. The right trackpad is the mouse, Steam + X opens the keyboard.
+3. At the end, start it and sign in with *Remember Me*: easier here than in the Gaming Mode.
+4. Back in the Gaming Mode, SanctuaryVault is in *Library* → *Non-Steam*. It opens in its living-room mode, with the gamepad.
+
+To leave the living-room mode: Menu button → *Leave the living-room mode*. *Living-room mode* in the bar brings it back, and its *Settings* → *Start* choose whether it opens by itself. If the buttons do nothing, pick a *Gamepad* layout in Steam's controller settings for SanctuaryVault.
 
 Or, in Konsole:
 

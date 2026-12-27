@@ -150,6 +150,12 @@ namespace gamevault.Helper
             }
             if (sessionTokenReuseFailed)
             {
+                if (!Platform.PlatformInfo.HasWebView)
+                {
+                    m_LoginState = LoginState.Error;
+                    m_LoginMessage = Loc.T("This sign-in opens a web page, which this system cannot show (WebKitGTK is missing). Sign in with your username and password.");
+                    return LoginState.Error;
+                }
                 AuthResponse? authResponse;
                 try { authResponse = await SsoAuthenticator.AuthenticateAsync(profile.ServerUrl, profile.WebConfigDir); }
                 catch (SsoAuthenticator.RefusedException ex) when (ex.StatusCode == 406)

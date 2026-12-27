@@ -20,6 +20,8 @@ namespace GameVault.Core.Tests
             // Its screenshots in a folder the client watches, not beside the game's file
             Assert.Contains($"screenshot_directory = \"{home}/screenshots\"\n", config);
             Assert.Contains("input_quit_gamepad_combo = \"4\"\n", config);
+            // The living-room mode's menu over a game takes Select+Start
+            Assert.Contains("input_quit_gamepad_combo = \"0\"\n", layout.Config("12", quitCombo: false));
             // The only menu theme unpacked
             Assert.Contains("menu_driver = \"ozone\"\n", config);
             Assert.DoesNotContain("ozone", RetroArchLayout.UnusedPackageFolders);

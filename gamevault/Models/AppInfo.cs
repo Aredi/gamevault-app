@@ -146,6 +146,10 @@ namespace gamevault.Models
         LibraryShowcase,
         //Navigation bar folded to its icons ("1", profileconfig)
         SidebarFolded,
+        //The client opens in the living-room mode ("1", profileconfig)
+        CouchAtStart,
+        //The living-room mode's sounds ("0": off, profileconfig)
+        CouchSounds,
         //Server news: when they were last opened (the newer ones are counted on the badge)
         NewsLastSeen,
         //The retro page's sort, by its name in RetroViewModel.SortKeys

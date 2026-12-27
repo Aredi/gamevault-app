@@ -160,11 +160,11 @@ main() {
 
   local message="SanctuaryVault est installé."
   if [ -n "$(in_steam)" ]; then
-    message+=" En mode Jeu, il est dans Bibliothèque → Non-Steam : le pavé tactile droit sert de souris, Steam + X ouvre le clavier."
+    message+=" En mode Jeu, il est dans Bibliothèque → Non-Steam et s'ouvre en mode salon, à la manette. Pour en sortir : bouton Menu → « Quitter le mode salon »."
   fi
   say "$message"
   if command -v kdialog > /dev/null && kdialog --title SanctuaryVault --yes-label "Lancer" --no-label "Fermer" \
-    --yesno "$message\n\nLe lancer maintenant ?" 2> /dev/null; then
+    --yesno "$message\n\nLe lancer maintenant pour vous connecter ? C'est plus simple ici qu'en mode Jeu." 2> /dev/null; then
     setsid -f "$app" > /dev/null 2>&1 < /dev/null
   fi
 }

@@ -145,7 +145,8 @@ namespace gamevault
 
         private void InitTrayIcon()
         {
-            if (trayIcon != null)
+            // None in the Gaming Mode: the window closed there quits, hidden it could not be brought back
+            if (trayIcon != null || Helper.Platform.PlatformInfo.IsGamingMode)
                 return;
             try
             {
@@ -198,8 +199,9 @@ namespace gamevault
             if (window is not gamevault.Windows.MainWindow)
                 return;
             window.Show();
+            // The living-room mode is on the whole screen: back to it, not to a window
             if (window.WindowState == WindowState.Minimized)
-                window.WindowState = WindowState.Normal;
+                window.WindowState = ((gamevault.Windows.MainWindow)window).IsCouchShown ? WindowState.FullScreen : WindowState.Normal;
             window.Activate();
         }
 

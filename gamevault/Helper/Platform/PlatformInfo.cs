@@ -18,6 +18,24 @@ namespace gamevault.Helper.Platform
         /// <summary>The quick search's shortcut, as the sidebar and the search show it.</summary>
         public static string QuickSearchKeys => IsMac ? "⌘K" : "Ctrl K";
 
+        /// <summary>
+        /// Started from Steam's Gaming Mode (the Steam Deck, and the distributions with the same session): a gamepad, one
+        /// window on the whole screen, no taskbar nor tray. Its session's name, as umu reads it, or what Steam tells its games.
+        /// </summary>
+        public static bool IsGamingMode => IsLinux
+            && (string.Equals(Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP"), "gamescope", StringComparison.OrdinalIgnoreCase)
+                || Environment.GetEnvironmentVariable("SteamGamepadUI") == "1");
+
+        private static readonly Lazy<bool> hasWebView = new(() => !IsLinux
+            || (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) && Loads("libgtk-3.so.0")
+                && (Loads("libwebkit2gtk-4.1.so.0") || Loads("libwebkit2gtk-4.0.so.37"))));
+
+        /// <summary>A web page can be shown. Without WebKitGTK (a Linux where it is not installed, SteamOS's system being read-only),
+        /// a web view put in a window throws where nothing can catch it, and the client would stop.</summary>
+        public static bool HasWebView => hasWebView.Value;
+
+        private static bool Loads(string library) => System.Runtime.InteropServices.NativeLibrary.TryLoad(library, out _);
+
         public static string AppDirectory => AppContext.BaseDirectory;
 
         /// <summary>

@@ -143,16 +143,8 @@ namespace gamevault.UserControls
                 ViewModel.Achievements = achievements.Select(a => new RetroAchievementRow(a)).ToList();
                 // Earned elsewhere too (another PC, RetroAchievements' site): the profile and the activity follow
                 _ = RetroLibrary.ShareAchievementsAsync(ViewModel.Game, achievements);
-                // The badges, a few at a time (a game has up to a few hundred)
-                await Parallel.ForEachAsync(ViewModel.Achievements.Where(a => a.BadgeUrl != null), new ParallelOptions { MaxDegreeOfParallelism = 6 }, async (row, _) =>
-                {
-                    try
-                    {
-                        var badge = await RetroService.BadgeImageAsync(row.BadgeUrl!);
-                        Avalonia.Threading.Dispatcher.UIThread.Post(() => row.Badge = badge);
-                    }
-                    catch (Exception ex) { Log.Ignored(ex); }
-                });
+                await RetroService.LoadBadgesAsync(ViewModel.Achievements.Where(a => a.BadgeUrl != null)
+                    .Select(row => (row.BadgeUrl!, (Action<Avalonia.Media.Imaging.Bitmap>)(badge => row.Badge = badge))));
             }
             catch (RommAccount.MissingScopeException ex) { ViewModel.RommNote = WebExceptionHelper.TryGetServerMessage(ex); }
             catch (Exception ex) { Log.Ignored(ex); }
@@ -371,7 +363,7 @@ namespace gamevault.UserControls
         {
             // Played here, as a library game's trailers
             if (ViewModel.Game.Video is string video)
-                MainWindowViewModel.Instance.OpenPopup(new TrailerPopup(new[] { $"https://www.youtube.com/watch?v={Uri.EscapeDataString(video)}" }, ViewModel.Game.Name));
+                TrailerPopup.Open(new[] { $"https://www.youtube.com/watch?v={Uri.EscapeDataString(video)}" }, ViewModel.Game.Name);
         }
 
         private void PreviousScreenshot_Click(object? sender, RoutedEventArgs e) => ViewModel.MoveScreenshot(-1);

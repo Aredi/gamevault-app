@@ -43,8 +43,92 @@ namespace gamevault.Windows
                 MainWindowViewModel.Instance.ClosePopup();
                 e.Handled = true;
             };
+            InitCouch();
             InitBootTasks();
         }
+
+        private WindowState beforeCouch;
+
+        /// <summary>The living-room mode: F11 or its button; its keys are the gamepad's while it is shown.</summary>
+        private void InitCouch()
+        {
+            uiCouch.LeaveRequested += LeaveCouch;
+            uiCouch.TextKeyboard = uiCouchKeys;
+            SizeChanged += (_, _) =>
+            {
+                if (uiCouch.IsVisible)
+                    ZoomForCouch();
+            };
+            AddHandler(KeyDownEvent, (_, e) =>
+            {
+                if (CouchFocus.Activating)
+                    return;
+                if (e.Key == Key.F11 && e.KeyModifiers == KeyModifiers.None)
+                {
+                    if (uiCouch.IsVisible) LeaveCouch(); else EnterCouch();
+                    e.Handled = true;
+                }
+                // Nothing under it gets the keyboard; a popup over it and a question with a text to type keep their own keys
+                else if (uiCouch.IsVisible && MainWindowViewModel.Instance.Popup == null && (DialogLayer.Children.Count == 0 || DialogService.Current is { Input: null }) && e.KeyModifiers == KeyModifiers.None)
+                {
+                    uiCouch.HandleKey(e.Key);
+                    e.Handled = true;
+                }
+            }, RoutingStrategies.Tunnel);
+            // Hidden in the tray or minimized, the mode is not on the screen: the system's notifications are shown again
+            PropertyChanged += (_, e) =>
+            {
+                if (e.Property == IsVisibleProperty || e.Property == WindowStateProperty)
+                    UserControls.CouchUserControl.Shown = uiCouch.IsVisible && IsVisible && WindowState != WindowState.Minimized;
+            };
+            Opened += (_, _) =>
+            {
+                // Back in the mode after a change of profile made in it, whatever the new profile chose
+                if (UserControls.CouchUserControl.TakeComeBack() || UserControls.CouchUserControl.StartsHere)
+                    EnterCouch(welcome: true);
+                else if (PlatformInfo.IsGamingMode)
+                    WindowState = WindowState.FullScreen;
+                UserControls.CouchUserControl.CloseSwitchCurtain();
+            };
+        }
+
+        internal bool IsCouchShown => uiCouch.IsVisible;
+
+        internal void EnterCouch(bool welcome = false)
+        {
+            if (uiCouch.IsVisible)
+                return;
+            beforeCouch = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState;
+            MainWindowViewModel.Instance.ClosePopup();
+            uiQuickSearch.Close();
+            uiDesktop.IsVisible = false;
+            WindowState = WindowState.FullScreen;
+            ZoomForCouch();
+            _ = uiCouch.OpenAsync(welcome);
+        }
+
+        /// <summary>The client's windows and questions are made for a desk: larger on a TV, as much as the screen is taller than them.</summary>
+        private void ZoomForCouch()
+        {
+            double zoom = uiCouch.IsVisible || !uiDesktop.IsVisible ? Math.Clamp(Bounds.Height / 820, 1, 1.7) : 1;
+            Avalonia.Media.ScaleTransform? scale = zoom > 1.01 ? new Avalonia.Media.ScaleTransform(zoom, zoom) : null;
+            uiPopupZoom.LayoutTransform = scale;
+            DialogLayer.RenderTransform = scale;
+            uiCouchKeys.RenderTransform = scale;
+        }
+
+        internal void LeaveCouch()
+        {
+            if (!uiCouch.IsVisible)
+                return;
+            uiCouch.Close();
+            uiDesktop.IsVisible = true;
+            // One window at a time in the Gaming Mode: on the whole screen, with or without the mode
+            WindowState = PlatformInfo.IsGamingMode ? WindowState.FullScreen : beforeCouch;
+            ZoomForCouch();
+        }
+
+        private void Couch_Click(object? sender, RoutedEventArgs e) => EnterCouch();
 
         private void InitBootTasks()
         {
@@ -189,6 +273,9 @@ namespace gamevault.Windows
             await MainWindowViewModel.Instance.Library.GetGameInstalls().RestoreInstalledGames();
             await MainWindowViewModel.Instance.Downloads.RestoreDownloadedGames();
             RetroDownloads.Restore();
+            // The living-room mode's game themes, searched for in the background once the window is settled
+            if (LoginState.Success == state && GameThemes.PreloadAtStart)
+                _ = uiCouch.PreloadThemesAsync(TimeSpan.FromSeconds(30));
             LoginManager.Instance.InitOnlineTimer();
             MainWindowViewModel.Instance.UserAvatar = LoginManager.Instance.GetCurrentUser();
 
@@ -455,7 +542,9 @@ namespace gamevault.Windows
 
         public void Dispose()
         {
-            // The next window has its own: this one's chat would go on behind it
+            // The next window has its own: this one's living-room mode (gamepad, sounds) and chat would go on behind it
+            if (uiCouch.IsVisible)
+                uiCouch.Close();
             uiChat.Detach();
             if (popupChanged != null)
                 MainWindowViewModel.Instance.PropertyChanged -= popupChanged;
