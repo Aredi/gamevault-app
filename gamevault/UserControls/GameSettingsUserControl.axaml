@@ -210,6 +210,15 @@
                                             <local:IconButton x:Name="uiCrackRestore" Kind="Skeleton" BorderThickness="1" Text="{l:T 'Put the original files back'}" MinWidth="150" Height="38" FontSize="14" Click="CrackRestore_Click" />
                                         </WrapPanel>
                                     </StackPanel>
+                                    <!-- The saves of the crack's Steam emulator (RUNE, Goldberg...), followed in the cloud and from one crack to another -->
+                                    <StackPanel x:Name="uiEmulatorSaves" IsVisible="False" Spacing="6" Margin="0,10,0,0">
+                                        <TextBlock Classes="muted" FontSize="13" Text="{l:T 'Saves of the crack'}" />
+                                        <TextBlock x:Name="uiEmulatorSavesState" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="uiEmulatorSavesInfo" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                        <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                            <local:IconButton x:Name="uiEmulatorSavesOpen" Kind="Skeleton" BorderThickness="1" Text="{l:T 'Open the saves folder'}" Icon="{DynamicResource IconGameSettingsFolder}" IconMargin="0,0,5,2" MinWidth="150" Height="38" FontSize="14" Click="EmulatorSavesOpen_Click" />
+                                        </WrapPanel>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="1" Classes="panel">

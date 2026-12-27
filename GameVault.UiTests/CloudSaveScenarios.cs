@@ -208,5 +208,111 @@ namespace GameVault.UiTests
                 session.Server.RommSyncs.Clear();
             }
         }
+
+        #region Saves of cracks' Steam emulators
+        // The game's Windows folders: its Wine prefix's on Linux
+        private static string Prefix => System.IO.Path.Combine(gamevault.Helper.Platform.PlatformInfo.LocalDataDirectory, "prefix");
+        private static string RuneSaves => System.IO.Path.Combine(Prefix, "drive_c", "users", "Public", "Documents", "Steam", "RUNE", "1202200", "remote");
+        private static string GoldbergSaves => System.IO.Path.Combine(Prefix, "drive_c", "users", "steamuser", "AppData", "Roaming", "GSE Saves", "1202200", "remote");
+
+        private static void Put(string file, string text)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text);
+        }
+
+        /// <summary>The installed version's crack: RUNE (steam_emu.ini and .rne files) or gbe_fork (steam_settings).</summary>
+        private static void Crack(string installation, bool rune)
+        {
+            string plugins = Path.Combine(installation, "Files", "Plugins");
+            if (Directory.Exists(plugins))
+                Directory.Delete(plugins, true);
+            if (rune)
+            {
+                Put(Path.Combine(plugins, "steam_api64.rne"), "");
+                Put(Path.Combine(plugins, "steam_emu.ini"), "[Settings]\nAppId=1202200\n");
+            }
+            else
+            {
+                Put(Path.Combine(plugins, "steam_settings", "steam_appid.txt"), "1202200");
+                Put(Path.Combine(plugins, "steam_settings", "configs.main.ini"), "[main::general]\n");
+            }
+        }
+
+        private static async Task WithPrefix(Func<Task> scenario)
+        {
+            bool made = !Directory.Exists(Prefix);
+            Directory.CreateDirectory(Path.Combine(Prefix, "drive_c", "users", "steamuser"));
+            try { await scenario(); }
+            finally
+            {
+                if (made)
+                    try { Directory.Delete(Prefix, true); } catch { }
+            }
+        }
+
+        [AvaloniaFact]
+        public async Task ARuneSave_GoesThroughTheCloud_ToTheGoldbergVersionOfAnotherComputer()
+        {
+            if (!OperatingSystem.IsLinux())
+                return;
+            await WithPrefix(async () =>
+            {
+                var (session, game, started) = await InstalledGameWithLocalSave(409, "Saved Game I", "ludusavi's part");
+                string installation = session.InstallFolder(game);
+                Crack(installation, rune: true);
+                Put(Path.Combine(RuneSaves, "slot1.sav"), "rune: level 7");
+                Assert.Equal(gamevault.Helper.Integrations.CloudSaveStatus.BackupSuccess, await gamevault.Helper.Integrations.SaveGameHelper.Instance.BackupSaveGame(game.ID, force: true));
+
+                // The same cloud save, as if uploaded by another computer that has the RUNE version
+                var (_, archive) = session.Server.Saves[game.ID];
+                using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(archive)))
+                    Assert.Contains(zip.Entries, e => e.FullName.Replace('\\', '/').EndsWith("gamevault-steam/remote/slot1.sav"));
+                session.Server.Saves[game.ID] = ($"{DateTimeOffset.UtcNow.AddHours(-1).ToUnixTimeMilliseconds()}_{OtherComputer}.zip", archive);
+                // This computer has the Goldberg version, never played
+                Directory.Delete(Path.Combine(Prefix, "drive_c", "users", "Public"), true);
+                File.SetLastWriteTimeUtc(FakeLudusavi.SaveFile("Saved Game I"), DateTime.UtcNow.AddDays(-2));
+                Crack(installation, rune: false);
+
+                await InstallUserControl.PlayGame(game.ID);
+
+                await TestSession.WaitUntil(() => File.Exists(started), Timeout, "the game to start");
+                Assert.Equal("rune: level 7", File.ReadAllText(Path.Combine(GoldbergSaves, "slot1.sav")));
+            });
+        }
+
+        [AvaloniaFact]
+        public async Task WithoutTheCloud_ANewVersionWithAnotherCrack_GetsTheSaveOfThePreviousOne()
+        {
+            if (!OperatingSystem.IsLinux())
+                return;
+            await WithPrefix(async () =>
+            {
+                var (session, game, started) = await InstalledGameWithLocalSave(410, "Saved Game J", "ludusavi's part");
+                SettingsViewModel.Instance.CloudSaves = false;
+                try
+                {
+                    Put(Path.Combine(RuneSaves, "slot1.sav"), "rune: level 3");
+                    Crack(session.InstallFolder(game), rune: false);
+
+                    await InstallUserControl.PlayGame(game.ID);
+
+                    await TestSession.WaitUntil(() => File.Exists(started), Timeout, "the game to start");
+                    Assert.Equal("rune: level 3", File.ReadAllText(Path.Combine(GoldbergSaves, "slot1.sav")));
+                    Assert.True(File.Exists(Path.Combine(RuneSaves, "slot1.sav")));
+                    Assert.Contains("RUNE", MainWindowViewModel.Instance.AppBarText);
+
+                    // The game's settings tell where this version's crack keeps them
+                    var settings = new GameSettingsUserControl(game);
+                    await TestSession.WaitUntil(() => settings.FindControl<StackPanel>("uiEmulatorSaves")!.IsVisible, Timeout, "the crack's saves in the game's settings");
+                    string state = settings.FindControl<TextBlock>("uiEmulatorSavesState")!.Text!;
+                    Assert.Contains("Goldberg", state);
+                    Assert.Contains("1202200", state);
+                    Assert.Contains(GoldbergSaves, settings.FindControl<TextBlock>("uiEmulatorSavesInfo")!.Text);
+                }
+                finally { SettingsViewModel.Instance.CloudSaves = true; }
+            });
+        }
+        #endregion
     }
 }

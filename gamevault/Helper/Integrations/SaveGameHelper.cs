@@ -108,7 +108,7 @@ namespace gamevault.Helper.Integrations
                 if (serverSave != null && !serverSave.InstallationId.Equals(installationId, StringComparison.OrdinalIgnoreCase))
                 {
                     ludusaviTitle = await LudusaviTitleOf(gameId);
-                    localChange = ludusaviTitle == "" ? null : await GetLocalSaveLastChange(ludusaviTitle, installationDir);
+                    localChange = await LocalSaveLastChange(ludusaviTitle, installationDir);
                     if (!force && SaveSync.BeforePlaying(serverSave, installationId, ReadLastSync(installationDir), localChange) == SaveSyncAction.Conflict)
                     {
                         string choice = await AskConflict(gameId, serverSave, localChange!.Value);
@@ -130,9 +130,9 @@ namespace gamevault.Helper.Integrations
                     if (ludusaviTitle == "")
                     {
                         ludusaviTitle = await LudusaviTitleOf(gameId);
-                        localChange = ludusaviTitle == "" ? null : await GetLocalSaveLastChange(ludusaviTitle, installationDir);
+                        localChange = await LocalSaveLastChange(ludusaviTitle, installationDir);
                     }
-                    if (ludusaviTitle != "" && localChange != null)
+                    if (localChange != null)
                         await KeepLocalCopy(gameId, ludusaviTitle, installationDir);
                     await RestoreArchiveAsync(archive => RommPcSaves.DownloadAsync(romm.Id, archive), installationDir, serverSave?.UploadedAt);
                     return CloudSaveStatus.RestoreSuccess;
@@ -147,10 +147,10 @@ namespace gamevault.Helper.Integrations
                         if (ludusaviTitle == "")
                         {
                             ludusaviTitle = await LudusaviTitleOf(gameId);
-                            localChange = ludusaviTitle == "" ? null : await GetLocalSaveLastChange(ludusaviTitle, installationDir);
+                            localChange = await LocalSaveLastChange(ludusaviTitle, installationDir);
                         }
                         // Whatever happens, the save that is replaced can be taken back
-                        if (ludusaviTitle != "" && localChange != null)
+                        if (localChange != null)
                             await KeepLocalCopy(gameId, ludusaviTitle, installationDir);
                         await RestoreArchiveAsync(async archive =>
                         {
@@ -215,12 +215,18 @@ namespace gamevault.Helper.Integrations
                 string archive = Path.Combine(tempFolder, "backup.zip");
                 await writeArchive(archive);
                 await zipHelper.ExtractArchive(archive, tempFolder);
+                // The saves of the crack's Steam emulator go where this version's reads them; taken out for Ludusavi
+                bool emulatorSaves = await RestoreEmulatorSaves(tempFolder, installationDir);
                 var mappingFile = Directory.GetFiles(tempFolder, "mapping.yaml", SearchOption.AllDirectories);
-                string extractFolder = "";
                 if (mappingFile.Length < 1)
-                    throw new Exception(Loc.T("no savegame extracted"));
+                {
+                    if (!emulatorSaves)
+                        throw new Exception(Loc.T("no savegame extracted"));
+                    WriteLastSync(installationDir, uploadedAt);
+                    return;
+                }
 
-                extractFolder = Path.GetDirectoryName(Path.GetDirectoryName(mappingFile[0]));
+                string extractFolder = Path.GetDirectoryName(Path.GetDirectoryName(mappingFile[0]))!;
                 int exitCode = await WithConfig(installationDir, async () =>
                 {
                     using Process process = new Process();
@@ -263,7 +269,7 @@ namespace gamevault.Helper.Integrations
             try
             {
                 string ludusaviTitle = await LudusaviTitleOf(gameId);
-                if (ludusaviTitle != "" && await GetLocalSaveLastChange(ludusaviTitle, installationDir) != null)
+                if (await LocalSaveLastChange(ludusaviTitle, installationDir) != null)
                     await KeepLocalCopy(gameId, ludusaviTitle, installationDir);
                 // A version of RomM's history is named by its id
                 await RestoreArchiveAsync(archive => RommAccount.IsLinked && int.TryParse(versionName, out int rommSave)
@@ -379,9 +385,11 @@ namespace gamevault.Helper.Integrations
                 string history = Path.Combine(LoginManager.Instance.GetUserProfile().RootDir, "SaveHistory", gameId.ToString());
                 string target = Path.Combine(history, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture));
                 Directory.CreateDirectory(target);
-                await WithConfig(installationDir, async () => { await CreateBackup(ludusaviTitle, target); return true; });
+                if (ludusaviTitle != "")
+                    await WithConfig(installationDir, async () => { await CreateBackup(ludusaviTitle, target); return true; });
+                await AddEmulatorSaves(installationDir, target);
                 // No copy, no restore: the local save would be replaced with nothing to take it back
-                if (Directory.GetFiles(target, "mapping.yaml", SearchOption.AllDirectories).Length == 0)
+                if (!HasBackup(target))
                     throw new IOException(Loc.T("Failed to create a copy of your Savegame"));
                 try
                 {
@@ -517,10 +525,12 @@ namespace gamevault.Helper.Integrations
                         await CreateBackup(title, tempFolder);
                         return true;
                     });
-                    if (!found)
+                    // The saves the crack's Steam emulator keeps (RUNE, Goldberg...): Ludusavi does not know their folders
+                    bool emulatorSaves = await AddEmulatorSaves(installationDir, tempFolder);
+                    if (!found && !emulatorSaves)
                         return CloudSaveStatus.BackupFailed;
                     string archive = Path.Combine(tempFolder, "backup.zip");
-                    if (Directory.GetFiles(tempFolder, "mapping.yaml", SearchOption.AllDirectories).Length == 0)
+                    if (!HasBackup(tempFolder))
                         return CloudSaveStatus.BackupCreationFailed;
                     await zipHelper.PackArchive(tempFolder, archive);
 
@@ -553,6 +563,92 @@ namespace gamevault.Helper.Integrations
             }
             return CloudSaveStatus.BackupFailed;
         }
+        #region Saves of cracks' Steam emulators
+        /// <summary>
+        /// The Windows folders the emulators keep saves in: this computer's, or the game's Wine prefix's on Linux. Null
+        /// where Windows games do not run.
+        /// </summary>
+        internal static WindowsFolders? WindowsFoldersOf(string installationDir)
+        {
+            if (PlatformInfo.IsWindows)
+            {
+                string publicFolder = Environment.GetEnvironmentVariable("PUBLIC") is { Length: > 0 } folder
+                    ? folder : Path.Combine(Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\", "Users", "Public");
+                return new WindowsFolders(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), publicFolder);
+            }
+            var compatibility = GameCompatibility.ForInstallation(installationDir);
+            if (string.IsNullOrEmpty(compatibility.PrefixPath) || !Directory.Exists(compatibility.PrefixPath))
+                return null;
+            string user = compatibility.PrefixUserFolder;
+            return new WindowsFolders(Path.Combine(user, "AppData", "Roaming"), Path.Combine(user, "AppData", "Local"),
+                Path.Combine(compatibility.PrefixPath, "drive_c", "users", "Public"));
+        }
+
+        /// <summary>
+        /// Before the game starts: a save made with the crack of an earlier version (RUNE, Goldberg...) is copied where
+        /// this version's crack reads it, when it has none yet. Null when nothing was copied.
+        /// </summary>
+        internal static async Task<CarriedOverSave?> CarryOverEmulatorSave(string installationDir)
+        {
+            if (WindowsFoldersOf(installationDir) is not WindowsFolders folders)
+                return null;
+            try
+            {
+                CarriedOverSave? carried = await Task.Run(() => SteamEmulatorSaves.CarryOver(installationDir, folders));
+                if (carried != null)
+                    Log.Info($"Save of {carried.From.Emulator?.Name ?? "the game's folder"} ({carried.From.Path}) carried over to {carried.To.Emulator.Name} ({carried.To.Folder})");
+                return carried;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Carrying over a crack's save");
+                return null;
+            }
+        }
+
+        /// <summary>Adds the saves of the crack's Steam emulator to a cloud save being made; false when there are none.</summary>
+        private static async Task<bool> AddEmulatorSaves(string installationDir, string backup)
+        {
+            if (WindowsFoldersOf(installationDir) is not WindowsFolders folders)
+                return false;
+            try { return await Task.Run(() => SteamEmulatorSaves.AddToBackup(installationDir, folders, backup)) != null; }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Adding a crack's saves to the cloud save");
+                return false;
+            }
+        }
+
+        /// <summary>Puts a cloud save's emulator saves where the installed version reads them; false when it has none.</summary>
+        private static async Task<bool> RestoreEmulatorSaves(string extracted, string installationDir)
+        {
+            if (!SteamEmulatorSaves.IsIn(extracted) || WindowsFoldersOf(installationDir) is not WindowsFolders folders)
+                return false;
+            string? written = await Task.Run(() => SteamEmulatorSaves.RestoreFromBackup(extracted, installationDir, folders));
+            if (written != null)
+                Log.Info($"Crack's saves of the cloud save restored to {written}");
+            return true;
+        }
+
+        /// <summary>A save was written: Ludusavi's, or the crack's emulator saves.</summary>
+        private static bool HasBackup(string folder) =>
+            Directory.GetFiles(folder, "mapping.yaml", SearchOption.AllDirectories).Length > 0 || SteamEmulatorSaves.IsIn(folder);
+
+        /// <summary>When the game's saves on this computer last changed: those Ludusavi knows, and the crack's emulator's.</summary>
+        private async Task<DateTime?> LocalSaveLastChange(string ludusaviTitle, string installationDir)
+        {
+            DateTime? ludusavi = ludusaviTitle == "" ? null : await GetLocalSaveLastChange(ludusaviTitle, installationDir);
+            DateTime? emulator = null;
+            if (WindowsFoldersOf(installationDir) is WindowsFolders folders)
+            {
+                try { emulator = await Task.Run(() => SteamEmulatorSaves.SavesOf(installationDir, folders)?.LastChange); }
+                catch (Exception ex) { Log.Ignored(ex); }
+            }
+            return ludusavi == null ? emulator : emulator == null || ludusavi > emulator ? ludusavi : emulator;
+        }
+        #endregion
+
         private void PrepareConfigFile(string installationPath, string yamlPath)
         {
             // Backups store the user folder as G:\gamevault\currentuser so they can be restored on any machine.

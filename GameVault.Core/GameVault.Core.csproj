@@ -14,6 +14,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<EmbeddedResource Include="CloudSaves/steam-emulators.json" LogicalName="GameVault.Core.CloudSaves.steam-emulators.json" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<InternalsVisibleTo Include="GameVault.Core.Tests" />
 	</ItemGroup>
 

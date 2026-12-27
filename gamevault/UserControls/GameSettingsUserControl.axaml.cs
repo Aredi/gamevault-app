@@ -198,6 +198,7 @@ namespace gamevault.UserControls
         /// <summary>The crack applied over the game: applied again (after the antivirus or by hand), or the original files back.</summary>
         private void ShowCrack()
         {
+            ShowEmulatorSaves();
             var ledger = Directory.Exists(ViewModel.Directory) ? GameVault.Core.Library.CrackFolder.Read(ViewModel.Directory) : null;
             uiCrack.IsVisible = ledger != null;
             if (ledger == null)
@@ -208,6 +209,43 @@ namespace gamevault.UserControls
                 ? Loc.F("Applied {0}. The game's original files are kept, and it is applied again after each update.", Converter.RelativeDate.FormatMoment(ledger.At))
                 : Loc.T("The game has its original files.");
             uiCrackRestore.IsVisible = ledger.Applied;
+        }
+
+        private string? emulatorSavesFolder;
+
+        /// <summary>The saves of the crack's Steam emulator (RUNE, Goldberg...): where they are, followed in the cloud and by the next crack.</summary>
+        private async void ShowEmulatorSaves()
+        {
+            string directory = ViewModel.Directory;
+            try
+            {
+                var folders = Directory.Exists(directory) ? gamevault.Helper.Integrations.SaveGameHelper.WindowsFoldersOf(directory) : null;
+                var (target, saved) = folders == null ? (null, null) : await Task.Run(() =>
+                {
+                    var found = GameVault.Core.CloudSaves.SteamEmulatorSaves.Target(directory, folders);
+                    return (found, found == null ? null : GameVault.Core.CloudSaves.SteamEmulatorSaves.LastChangeOf(found.Folder));
+                });
+                uiEmulatorSaves.IsVisible = target != null;
+                if (target == null)
+                    return;
+                emulatorSavesFolder = target.Folder;
+                uiEmulatorSavesState.Text = Loc.F("{0} · Steam game {1}", target.Emulator.Name, target.AppId);
+                uiEmulatorSavesInfo.Text = saved != null
+                    ? Loc.F("Kept in {0}. They follow the cloud save, and a version with another crack takes them back.", target.Folder)
+                    : Loc.F("No save yet: they will go to {0}.", target.Folder);
+                uiEmulatorSavesOpen.IsVisible = saved != null;
+            }
+            catch (Exception ex)
+            {
+                Log.Ignored(ex);
+                uiEmulatorSaves.IsVisible = false;
+            }
+        }
+
+        private void EmulatorSavesOpen_Click(object sender, RoutedEventArgs e)
+        {
+            if (emulatorSavesFolder != null && Directory.Exists(emulatorSavesFolder))
+                PlatformInfo.OpenFolder(emulatorSavesFolder);
         }
 
         private async void CrackReapply_Click(object sender, RoutedEventArgs e)

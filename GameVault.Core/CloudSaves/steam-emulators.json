@@ -1,0 +1,57 @@
+[
+  {
+    "id": "rune",
+    "name": "RUNE",
+    "note": "steam_emu.ini with .rne files next to the replaced steam_api",
+    "markers": [ "*.rne", "steam_emu.ini~RUNE" ],
+    "saves": [ "{Public}/Documents/Steam/RUNE/{AppId}/remote" ]
+  },
+  {
+    "id": "codex",
+    "name": "CODEX",
+    "note": "steam_emu.ini with .cdx files next to the replaced steam_api; older releases kept the saves in AppData",
+    "markers": [ "*.cdx", "steam_emu.ini~CODEX" ],
+    "saves": [ "{Public}/Documents/Steam/CODEX/{AppId}/remote", "{AppData}/Steam/CODEX/{AppId}/remote" ]
+  },
+  {
+    "id": "empress",
+    "name": "EMPRESS",
+    "markers": [ "steam_emu.ini~EMPRESS" ],
+    "saves": [ "{Public}/Documents/EMPRESS/{AppId}/remote", "{AppData}/EMPRESS/{AppId}/remote" ]
+  },
+  {
+    "id": "flt",
+    "name": "FLT",
+    "note": "the path Ludusavi's manifest gives for a FLT release",
+    "markers": [ "steam_emu.ini~FLT" ],
+    "saves": [ "{LocalAppData}/FLT/Steam/{AppId}/remote" ]
+  },
+  {
+    "id": "onlinefix",
+    "name": "ONLINE-FIX",
+    "markers": [ "OnlineFix.ini", "OnlineFix64.dll", "OnlineFix.dll" ],
+    "saves": [ "{Public}/Documents/OnlineFix/{AppId}/Saves" ]
+  },
+  {
+    "id": "smartsteamemu",
+    "name": "SmartSteamEmu",
+    "markers": [ "SmartSteamEmu.ini", "SmartSteamEmu/" ],
+    "saves": [ "{AppData}/SmartSteamEmu/{AppId}/remote" ]
+  },
+  {
+    "id": "gse",
+    "name": "Goldberg (GSE)",
+    "note": "gbe_fork: steam_settings/configs.*.ini; local_save_path keeps the saves in the game's folder",
+    "markers": [ "steam_settings/configs.*.ini" ],
+    "localSave": [ "configs.user.ini~local_save_path=." ],
+    "saves": [ "{AppData}/GSE Saves/{AppId}/remote" ]
+  },
+  {
+    "id": "goldberg",
+    "name": "Goldberg",
+    "note": "the original Goldberg: steam_settings/ or steam_interfaces.txt; local_save.txt keeps the saves in the game's folder",
+    "markers": [ "steam_settings/", "steam_interfaces.txt", "local_save.txt" ],
+    "localSave": [ "local_save.txt" ],
+    "saves": [ "{AppData}/Goldberg SteamEmu Saves/{AppId}/remote" ]
+  }
+]
