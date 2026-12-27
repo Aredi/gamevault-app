@@ -3,55 +3,240 @@
     "id": "rune",
     "name": "RUNE",
     "note": "steam_emu.ini with .rne files next to the replaced steam_api",
-    "markers": [ "*.rne", "steam_emu.ini~RUNE" ],
-    "saves": [ "{Public}/Documents/Steam/RUNE/{AppId}/remote" ]
+    "markers": [
+      "*.rne",
+      "steam_emu.ini~RUNE"
+    ],
+    "saves": [
+      "{Public}/Documents/Steam/RUNE/{AppId}/remote"
+    ]
   },
   {
     "id": "codex",
     "name": "CODEX",
     "note": "steam_emu.ini with .cdx files next to the replaced steam_api; older releases kept the saves in AppData",
-    "markers": [ "*.cdx", "steam_emu.ini~CODEX" ],
-    "saves": [ "{Public}/Documents/Steam/CODEX/{AppId}/remote", "{AppData}/Steam/CODEX/{AppId}/remote" ]
+    "markers": [
+      "*.cdx",
+      "steam_emu.ini~CODEX"
+    ],
+    "saves": [
+      "{Public}/Documents/Steam/CODEX/{AppId}/remote",
+      "{AppData}/Steam/CODEX/{AppId}/remote"
+    ]
   },
   {
     "id": "empress",
     "name": "EMPRESS",
-    "markers": [ "steam_emu.ini~EMPRESS" ],
-    "saves": [ "{Public}/Documents/EMPRESS/{AppId}/remote", "{AppData}/EMPRESS/{AppId}/remote" ]
+    "markers": [
+      "steam_emu.ini~EMPRESS"
+    ],
+    "saves": [
+      "{Public}/Documents/EMPRESS/{AppId}/remote",
+      "{AppData}/EMPRESS/{AppId}/remote"
+    ]
   },
   {
     "id": "flt",
     "name": "FLT",
     "note": "the path Ludusavi's manifest gives for a FLT release",
-    "markers": [ "steam_emu.ini~FLT" ],
-    "saves": [ "{LocalAppData}/FLT/Steam/{AppId}/remote" ]
+    "markers": [
+      "steam_emu.ini~FLT"
+    ],
+    "saves": [
+      "{LocalAppData}/FLT/Steam/{AppId}/remote"
+    ]
   },
   {
     "id": "onlinefix",
     "name": "ONLINE-FIX",
-    "markers": [ "OnlineFix.ini", "OnlineFix64.dll", "OnlineFix.dll" ],
-    "saves": [ "{Public}/Documents/OnlineFix/{AppId}/Saves" ]
+    "markers": [
+      "OnlineFix.ini",
+      "OnlineFix64.dll",
+      "OnlineFix.dll"
+    ],
+    "saves": [
+      "{Public}/Documents/OnlineFix/{AppId}/Saves"
+    ]
   },
   {
     "id": "smartsteamemu",
     "name": "SmartSteamEmu",
-    "markers": [ "SmartSteamEmu.ini", "SmartSteamEmu/" ],
-    "saves": [ "{AppData}/SmartSteamEmu/{AppId}/remote" ]
+    "markers": [
+      "SmartSteamEmu.ini",
+      "SmartSteamEmu/"
+    ],
+    "saves": [
+      "{AppData}/SmartSteamEmu/{AppId}/remote"
+    ]
+  },
+  {
+    "id": "tenoke",
+    "name": "TENOKE",
+    "note": "told by its files; its save folder is searched (see \"search\") and checked when the game closes",
+    "markers": [
+      "tenoke.ini"
+    ],
+    "saves": []
+  },
+  {
+    "id": "skidrow",
+    "name": "SKIDROW",
+    "note": "told by its files; its save folder is searched (see \"search\") and checked when the game closes",
+    "markers": [
+      "SKIDROW.ini",
+      "steam_emu.ini~SKIDROW"
+    ],
+    "saves": []
+  },
+  {
+    "id": "cpy",
+    "name": "CPY",
+    "note": "told by its files; its save folder is searched (see \"search\") and checked when the game closes",
+    "markers": [
+      "cpy.ini"
+    ],
+    "saves": []
+  },
+  {
+    "id": "plaza",
+    "name": "PLAZA",
+    "note": "told by its files; its save folder is searched (see \"search\") and checked when the game closes",
+    "markers": [
+      "steam_emu.ini~PLAZA"
+    ],
+    "saves": []
+  },
+  {
+    "id": "reloaded",
+    "name": "RELOADED",
+    "note": "told by its files; its save folder is searched (see \"search\") and checked when the game closes",
+    "markers": [
+      "steam_emu.ini~RELOADED",
+      "steam_emu.ini~RLD"
+    ],
+    "saves": []
+  },
+  {
+    "id": "hoodlum",
+    "name": "HOODLUM",
+    "note": "told by its files; its save folder is searched (see \"search\") and checked when the game closes",
+    "markers": [
+      "steam_emu.ini~HOODLUM"
+    ],
+    "saves": []
+  },
+  {
+    "id": "darksiders",
+    "name": "DARKSiDERS",
+    "note": "told by its files; its save folder is searched (see \"search\") and checked when the game closes",
+    "markers": [
+      "steam_emu.ini~DARKSiDERS"
+    ],
+    "saves": []
+  },
+  {
+    "id": "doge",
+    "name": "DOGE",
+    "note": "told by its files; its save folder is searched (see \"search\") and checked when the game closes",
+    "markers": [
+      "steam_emu.ini~DOGE"
+    ],
+    "saves": []
+  },
+  {
+    "id": "3dm",
+    "name": "3DM",
+    "note": "told by its files; its save folder is searched (see \"search\") and checked when the game closes",
+    "markers": [
+      "3DMGAME.ini",
+      "3dmgame.dll"
+    ],
+    "saves": []
+  },
+  {
+    "id": "ali213",
+    "name": "ALI213",
+    "note": "told by its files; its save folder is searched (see \"search\") and checked when the game closes",
+    "markers": [
+      "ALI213.ini"
+    ],
+    "saves": []
   },
   {
     "id": "gse",
     "name": "Goldberg (GSE)",
-    "note": "gbe_fork: steam_settings/configs.*.ini; local_save_path keeps the saves in the game's folder",
-    "markers": [ "steam_settings/configs.*.ini" ],
-    "localSave": [ "configs.user.ini~local_save_path=." ],
-    "saves": [ "{AppData}/GSE Saves/{AppId}/remote" ]
+    "note": "gbe_fork: its library names \"GSE Saves\", or steam_settings/configs.*.ini; local_save_path keeps the saves in the game's folder",
+    "markers": [
+      "steam_api64.dll^GSE Saves",
+      "steam_api.dll^GSE Saves",
+      "steam_settings/configs.*.ini"
+    ],
+    "localSave": [
+      "configs.user.ini~local_save_path=."
+    ],
+    "saves": [
+      "{AppData}/GSE Saves/{AppId}/remote"
+    ]
   },
   {
     "id": "goldberg",
     "name": "Goldberg",
-    "note": "the original Goldberg: steam_settings/ or steam_interfaces.txt; local_save.txt keeps the saves in the game's folder",
-    "markers": [ "steam_settings/", "steam_interfaces.txt", "local_save.txt" ],
-    "localSave": [ "local_save.txt" ],
-    "saves": [ "{AppData}/Goldberg SteamEmu Saves/{AppId}/remote" ]
+    "note": "the original Goldberg: its library names \"Goldberg SteamEmu Saves\", or steam_settings/, steam_interfaces.txt; local_save.txt keeps the saves in the game's folder",
+    "markers": [
+      "steam_api64.dll^Goldberg SteamEmu Saves",
+      "steam_api.dll^Goldberg SteamEmu Saves",
+      "steam_settings/",
+      "steam_interfaces.txt",
+      "local_save.txt"
+    ],
+    "localSave": [
+      "local_save.txt"
+    ],
+    "saves": [
+      "{AppData}/Goldberg SteamEmu Saves/{AppId}/remote"
+    ]
+  },
+  {
+    "id": "search",
+    "name": "search",
+    "note": "no markers: searches the folders named by the game's Steam id under a crack's folder (by its name, or holding a remote/Saves/Storage folder)",
+    "markers": [],
+    "saves": [
+      "{Public}/Documents/Steam/*/{AppId}",
+      "{AppData}/Steam/*/{AppId}",
+      "{ProgramData}/Steam/*/{AppId}",
+      "{LocalAppData}/*/Steam/{AppId}",
+      "{Public}/Documents/*/{AppId}",
+      "{AppData}/*/{AppId}",
+      "{LocalAppData}/*/{AppId}",
+      "{Documents}/*/{AppId}",
+      "{ProgramData}/*/{AppId}"
+    ],
+    "groups": [
+      "CODEX",
+      "RUNE",
+      "EMPRESS",
+      "FLT",
+      "TENOKE",
+      "SKIDROW",
+      "CPY",
+      "CPY_SAVES",
+      "PLAZA",
+      "RELOADED",
+      "RLD!",
+      "HOODLUM",
+      "DARKSiDERS",
+      "DOGE",
+      "3DMGAME",
+      "ALI213",
+      "OnlineFix",
+      "SmartSteamEmu",
+      "Goldberg SteamEmu Saves",
+      "GSE Saves",
+      "ACTiVATED",
+      "Razor1911",
+      "P2P",
+      "0xdeadc0de"
+    ]
   }
 ]

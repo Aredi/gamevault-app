@@ -313,6 +313,63 @@ namespace GameVault.UiTests
                 finally { SettingsViewModel.Instance.CloudSaves = true; }
             });
         }
+
+        [AvaloniaFact]
+        public async Task ACrackWhoseFolderIsNotKnown_StartsANewGame_AndThePlayerTakesTheirSaveBackWhenItCloses()
+        {
+            if (!OperatingSystem.IsLinux())
+                return;
+            await WithPrefix(async () =>
+            {
+                var (session, game, started) = await InstalledGameWithLocalSave(411, "Saved Game K", "ludusavi's part");
+                string tenoke = Path.Combine(Prefix, "drive_c", "users", "steamuser", "AppData", "Roaming", "TENOKE", "1202200");
+                Put(Path.Combine(RuneSaves, "slot1.sav"), "rune: level 30");
+                File.SetLastWriteTimeUtc(Path.Combine(RuneSaves, "slot1.sav"), DateTime.UtcNow.AddDays(-3));
+                Put(Path.Combine(session.InstallFolder(game), "Files", "tenoke.ini"), "[TENOKE]\nid = 1202200\n");
+
+                await InstallUserControl.PlayGame(game.ID);
+                await TestSession.WaitUntil(() => File.Exists(started), Timeout, "the game to start");
+                var saves = gamevault.Helper.Integrations.SaveGameHelper.Instance;
+                await saves.BackupSaveGamesFromIds(new List<int> { game.ID });
+                // TENOKE starts its own save, in a folder nobody told SanctuaryVault of
+                Put(Path.Combine(tenoke, "slot1.sav"), "tenoke: level 1");
+
+                Task closed = saves.BackupSaveGamesFromIds(new List<int>());
+                await Choose(session, "Take my save back");
+                await closed;
+
+                Assert.Equal("rune: level 30", File.ReadAllText(Path.Combine(tenoke, "slot1.sav")));
+                string history = Path.Combine(gamevault.Helper.LoginManager.Instance.GetUserProfile().RootDir, "SaveHistory", game.ID.ToString());
+                Assert.Equal("tenoke: level 1", File.ReadAllText(Directory.GetFiles(history, "slot1.sav", SearchOption.AllDirectories).Single()));
+            });
+        }
+
+        [AvaloniaFact]
+        public async Task ASaveInAnotherSteamAccountsFolder_IsCarriedOverToThePlayers_WhoseAccountTheCrackPlaysAs()
+        {
+            if (!OperatingSystem.IsLinux())
+                return;
+            await WithPrefix(async () =>
+            {
+                var (session, game, started) = await InstalledGameWithLocalSave(412, "Saved Game L", "ludusavi's part");
+                // The game keeps its saves in a folder named by the Steam account: CODEX's made-up one so far
+                string saves = Path.GetDirectoryName(FakeLudusavi.SaveFile("Saved Game L"))!;
+                string codexSave = Path.Combine(saves, "76561197960287930", "slot1.sav");
+                Put(codexSave, "codex account: level 12");
+                File.WriteAllText(Path.Combine(saves, "preview-files"), codexSave + "\n");
+                Crack(session.InstallFolder(game), rune: false);
+
+                await InstallUserControl.PlayGame(game.ID);
+                await TestSession.WaitUntil(() => File.Exists(started), Timeout, "the game to start");
+
+                ulong player = gamevault.Helper.Integrations.SaveGameHelper.PlayerSteamId()!.Value;
+                Assert.Equal("codex account: level 12", File.ReadAllText(Path.Combine(saves, player.ToString(), "slot1.sav")));
+                Assert.True(File.Exists(codexSave));
+                // Goldberg plays as the player's account from now on
+                Assert.Contains($"account_steamid={player}", File.ReadAllText(Path.Combine(session.InstallFolder(game), "Files", "Plugins", "steam_settings", "configs.user.ini")));
+                Assert.Contains("Steam", MainWindowViewModel.Instance.AppBarText);
+            });
+        }
         #endregion
     }
 }

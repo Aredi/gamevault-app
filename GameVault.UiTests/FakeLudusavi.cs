@@ -28,7 +28,12 @@ namespace GameVault.UiTests
                   backup)
                     if [ "$1" = "--preview" ]; then
                       title="$3"
-                      printf '{"overall":{},"games":{"%s":{"files":{"%s":{"bytes":1}}}}}' "$title" "$saves/$title/save.dat"
+                      # A test can list more save files (in a folder named by a Steam account...)
+                      extra=""
+                      if [ -f "$saves/$title/preview-files" ]; then
+                        while IFS= read -r file; do [ -n "$file" ] && extra="$extra,\"$file\":{\"bytes\":1}"; done < "$saves/$title/preview-files"
+                      fi
+                      printf '{"overall":{},"games":{"%s":{"files":{"%s":{"bytes":1}%s}}}}' "$title" "$saves/$title/save.dat" "$extra"
                     else
                       # backup --force --format zip --path DIR TITLE
                       target="$5"; title="$6"

@@ -284,20 +284,36 @@ namespace gamevault.Helper.Integrations
             }
         }
 
+        private readonly Dictionary<int, string> ludusaviTitles = new();
+
         private async Task<string> LudusaviTitleOf(int gameId)
         {
+            lock (ludusaviTitles)
+                if (ludusaviTitles.TryGetValue(gameId, out string? known))
+                    return known;
             Game? game = InstallViewModel.Instance.InstalledGames.FirstOrDefault(g => g.Key?.ID == gameId).Key;
             string title = game?.Metadata?.Title ?? "";
             if (title == "")
                 title = game?.Title ?? "";
             if (title == "")
                 return "";
-            try { return await SearchForLudusaviGameTitle(title); }
+            try
+            {
+                string found = await SearchForLudusaviGameTitle(title);
+                if (found != "")
+                    lock (ludusaviTitles)
+                        ludusaviTitles[gameId] = found;
+                return found;
+            }
             catch (Exception ex) { Log.Ignored(ex); return ""; }
         }
 
         /// <summary>When the save files of the game on this computer last changed (Ludusavi knows where they are).</summary>
-        private async Task<DateTime?> GetLocalSaveLastChange(string ludusaviTitle, string installationDir)
+        private async Task<DateTime?> GetLocalSaveLastChange(string ludusaviTitle, string installationDir) =>
+            SaveSync.LastChange(await LocalSaveFiles(ludusaviTitle, installationDir));
+
+        /// <summary>The save files of the game on this computer, as Ludusavi finds them; none when it could not tell.</summary>
+        private async Task<List<string>> LocalSaveFiles(string ludusaviTitle, string installationDir)
         {
             try
             {
@@ -311,13 +327,13 @@ namespace gamevault.Helper.Integrations
                     Task<string> errors = process.StandardError.ReadToEndAsync();
                     await process.WaitForExitAsync();
                     await errors;
-                    return SaveSync.LastChange(SaveSync.SaveFilesFromLudusaviPreview(await output));
+                    return SaveSync.SaveFilesFromLudusaviPreview(await output);
                 });
             }
             catch (Exception ex)
             {
                 Log.Ignored(ex);
-                return null;
+                return new List<string>();
             }
         }
 
@@ -422,9 +438,11 @@ namespace gamevault.Helper.Integrations
 
             foreach (var removedId in removedIds)
             {
+                // A crack that started a new game instead of the player's: asked before the save is uploaded
+                await CheckStartedOverAsync(removedId);
                 if (!SettingsViewModel.Instance.CloudSaves)
                 {
-                    break;
+                    continue;
                 }
                 if (!LoginManager.Instance.IsLoggedIn())
                 {
@@ -575,37 +593,171 @@ namespace gamevault.Helper.Integrations
                 string publicFolder = Environment.GetEnvironmentVariable("PUBLIC") is { Length: > 0 } folder
                     ? folder : Path.Combine(Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\", "Users", "Public");
                 return new WindowsFolders(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), publicFolder);
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), publicFolder,
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
             }
             var compatibility = GameCompatibility.ForInstallation(installationDir);
             if (string.IsNullOrEmpty(compatibility.PrefixPath) || !Directory.Exists(compatibility.PrefixPath))
                 return null;
             string user = compatibility.PrefixUserFolder;
             return new WindowsFolders(Path.Combine(user, "AppData", "Roaming"), Path.Combine(user, "AppData", "Local"),
-                Path.Combine(compatibility.PrefixPath, "drive_c", "users", "Public"));
+                Path.Combine(compatibility.PrefixPath, "drive_c", "users", "Public"), Path.Combine(user, "Documents"), Path.Combine(compatibility.PrefixPath, "drive_c", "ProgramData"));
         }
 
         /// <summary>
-        /// Before the game starts: a save made with the crack of an earlier version (RUNE, Goldberg...) is copied where
-        /// this version's crack reads it, when it has none yet. Null when nothing was copied.
+        /// The Steam account the player's cracks play as, the same on all their computers (remembered for when the
+        /// server is out of reach). Null before the player ever signed in.
         /// </summary>
-        internal static async Task<CarriedOverSave?> CarryOverEmulatorSave(string installationDir)
+        internal static ulong? PlayerSteamId()
+        {
+            string file = Path.Combine(LoginManager.Instance.GetUserProfile().CacheDir, "steam-account");
+            try
+            {
+                if (LoginManager.Instance.GetCurrentUser() is { } user)
+                {
+                    ulong id = SteamIds.ForPlayer(SettingsViewModel.Instance.ServerUrl, user.ID);
+                    if (!File.Exists(file) || File.ReadAllText(file).Trim() != id.ToString())
+                        File.WriteAllText(file, id.ToString());
+                    return id;
+                }
+                return File.Exists(file) && ulong.TryParse(File.ReadAllText(file).Trim(), out ulong known) ? known : null;
+            }
+            catch (Exception ex)
+            {
+                Log.Ignored(ex);
+                return null;
+            }
+        }
+
+        /// <summary>What was looked at before the game started, told apart from what it made while playing.</summary>
+        private sealed record PlayingSnapshot(string InstallationDir, IReadOnlySet<string> EmulatorFolders, IReadOnlySet<string> AccountFolders, string LudusaviTitle);
+        private readonly Dictionary<int, PlayingSnapshot> playing = new();
+
+        /// <summary>
+        /// Before the cloud save is restored: the crack plays as the player's Steam account, and a save made with the
+        /// crack of an earlier version (RUNE, Goldberg...) is copied where this version's reads it. Returns what to tell.
+        /// </summary>
+        internal async Task<string?> BeforeGameAsync(int gameId, string installationDir)
         {
             if (WindowsFoldersOf(installationDir) is not WindowsFolders folders)
                 return null;
             try
             {
-                CarriedOverSave? carried = await Task.Run(() => SteamEmulatorSaves.CarryOver(installationDir, folders));
-                if (carried != null)
-                    Log.Info($"Save of {carried.From.Emulator?.Name ?? "the game's folder"} ({carried.From.Path}) carried over to {carried.To.Emulator.Name} ({carried.To.Folder})");
-                return carried;
+                ulong? steamId = PlayerSteamId();
+                CarriedOverSave? carried = await Task.Run(() =>
+                {
+                    if (steamId is ulong id && SteamIds.Force(installationDir, id) is { Count: > 0 } changed)
+                        Log.Info($"Crack of game {gameId} set to play as Steam account {id}: {string.Join(", ", changed)}");
+                    return SteamEmulatorSaves.CarryOver(installationDir, folders);
+                });
+                if (carried == null)
+                    return null;
+                Log.Info($"Save of {(carried.From.Label == "" ? "the game's folder" : carried.From.Label)} ({carried.From.Path}) carried over to {carried.To.Emulator.Name} ({string.Join(", ", carried.To.Folders)})");
+                return carried.From.Label != ""
+                    ? Loc.F("Your {0} save was carried over to this version's crack ({1})", carried.From.Label, carried.To.Emulator.Name)
+                    : Loc.F("The save in the game's folder was carried over to this version's crack ({0})", carried.To.Emulator.Name);
             }
             catch (Exception ex)
             {
-                Log.Error(ex, "Carrying over a crack's save");
+                Log.Error(ex, "Preparing the saves of a crack");
                 return null;
             }
         }
+
+        /// <summary>
+        /// After the cloud save is restored: saves in a folder of another Steam account (another crack's) are copied to
+        /// the player's, then what the game has is noted, to tell what it makes while playing. Returns what to tell.
+        /// </summary>
+        internal async Task<string?> AfterRestoreAsync(int gameId, string installationDir)
+        {
+            if (WindowsFoldersOf(installationDir) is not WindowsFolders folders)
+                return null;
+            try
+            {
+                // Only a game with a crack: Ludusavi is asked where its saves are
+                bool cracked = await Task.Run(() => SteamEmulatorSaves.Detect(installationDir) != null);
+                string title = cracked ? await LudusaviTitleOf(gameId) : "";
+                List<string> files = title == "" ? new List<string>() : await LocalSaveFiles(title, installationDir);
+                string? told = null;
+                var accounts = new HashSet<string>(StringComparer.Ordinal);
+                if (files.Count > 0)
+                {
+                    ulong? steamId = PlayerSteamId();
+                    accounts = await Task.Run(() =>
+                    {
+                        var noted = SteamIds.FoldersOf(files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+                        if (steamId is ulong id)
+                        {
+                            foreach (SteamIdCopy copy in SteamIds.CarryOver(files, id))
+                            {
+                                SteamEmulatorSaves.CopyFolder(copy.From, copy.To);
+                                noted.Add(Path.GetFullPath(copy.To));
+                                Log.Info($"Save of game {gameId} carried over from {copy.From} to the player's Steam account ({copy.To})");
+                                told = Loc.F("Your save of '{0}' was carried over to the Steam account of this crack", GameTitle(gameId));
+                            }
+                        }
+                        return noted;
+                    });
+                }
+                IReadOnlySet<string> emulatorFolders = await Task.Run(() => SteamEmulatorSaves.Snapshot(installationDir, folders));
+                lock (playing)
+                    playing[gameId] = new PlayingSnapshot(installationDir, emulatorFolders, accounts, title);
+                return told;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Carrying over the saves of other Steam accounts");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// When the game closes: a crack whose folder or account is not known started a new game where the player's save
+        /// was not. The player may take theirs back; the new one is kept in the save history.
+        /// </summary>
+        private async Task CheckStartedOverAsync(int gameId)
+        {
+            PlayingSnapshot? snapshot;
+            lock (playing)
+                if (!playing.Remove(gameId, out snapshot))
+                    return;
+            if (WindowsFoldersOf(snapshot.InstallationDir) is not WindowsFolders folders)
+                return;
+            try
+            {
+                StartedOverSave? started = await Task.Run(() => SteamEmulatorSaves.StartedOver(snapshot.InstallationDir, folders, snapshot.EmulatorFolders));
+                if (started != null && await AskTakeBack(Loc.F("'{0}' started a new save with this version's crack ({1}). Your {2} save of {3:g} was not taken.\n\nTake it back? The new save is kept in the save history.",
+                    GameTitle(gameId), started.Fresh.Label == "" ? Loc.T("game folder") : started.Fresh.Label, started.Older.Label, started.Older.LastChange.ToLocalTime())))
+                {
+                    await Task.Run(() => SteamEmulatorSaves.TakeBack(started.Fresh.Path, started.Older.Path, KeptFolder(gameId)));
+                    Log.Info($"Save of game {gameId} taken back from {started.Older.Path} into {started.Fresh.Path}");
+                    MainWindowViewModel.Instance.AppBarText = Loc.F("Your save of '{0}' is back", GameTitle(gameId));
+                }
+                if (snapshot.LudusaviTitle == "")
+                    return;
+                List<string> files = await LocalSaveFiles(snapshot.LudusaviTitle, snapshot.InstallationDir);
+                var account = await Task.Run(() => SteamIds.StartedOver(snapshot.AccountFolders, files));
+                if (account is (SteamIdFolder fresh, SteamIdFolder older) && await AskTakeBack(Loc.F("'{0}' started a new save under another Steam account. Your save of {1:g} was not taken.\n\nTake it back? The new save is kept in the save history.",
+                    GameTitle(gameId), older.LastChange.ToLocalTime())))
+                {
+                    await Task.Run(() => SteamEmulatorSaves.TakeBack(fresh.Path, older.Path, KeptFolder(gameId)));
+                    Log.Info($"Save of game {gameId} taken back from {older.Path} into {fresh.Path}");
+                    MainWindowViewModel.Instance.AppBarText = Loc.F("Your save of '{0}' is back", GameTitle(gameId));
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Checking the saves of a crack after the game");
+            }
+        }
+
+        private static async Task<bool> AskTakeBack(string message) =>
+            await Ask(message, Loc.T("Save of another crack"), MessageDialogStyle.AffirmativeAndNegative,
+                new MetroDialogSettings { AffirmativeButtonText = Loc.T("Take my save back"), NegativeButtonText = Loc.T("Keep the new one") }) == MessageDialogResult.Affirmative;
+
+        /// <summary>Where a save that is replaced goes: the save history of the game (the last 5 are kept).</summary>
+        private static string KeptFolder(int gameId) => Path.Combine(LoginManager.Instance.GetUserProfile().RootDir, "SaveHistory", gameId.ToString(),
+            DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture) + "-crack");
 
         /// <summary>Adds the saves of the crack's Steam emulator to a cloud save being made; false when there are none.</summary>
         private static async Task<bool> AddEmulatorSaves(string installationDir, string backup)

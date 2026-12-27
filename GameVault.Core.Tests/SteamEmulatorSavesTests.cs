@@ -8,7 +8,8 @@ namespace GameVault.Core.Tests
     {
         private readonly string root = Path.Combine(Path.GetTempPath(), $"gv-emusaves-{Guid.NewGuid():N}");
         private string Game => Path.Combine(root, "game");
-        private WindowsFolders Windows => new(Path.Combine(root, "AppData", "Roaming"), Path.Combine(root, "AppData", "Local"), Path.Combine(root, "Public"));
+        private WindowsFolders Windows => new(Path.Combine(root, "AppData", "Roaming"), Path.Combine(root, "AppData", "Local"), Path.Combine(root, "Public"),
+            Path.Combine(root, "Documents"), Path.Combine(root, "ProgramData"));
         private string Rune(string appId = "1202200") => Path.Combine(root, "Public", "Documents", "Steam", "RUNE", appId, "remote");
         private string Gse(string appId = "1202200") => Path.Combine(root, "AppData", "Roaming", "GSE Saves", appId, "remote");
 
@@ -47,9 +48,10 @@ namespace GameVault.Core.Tests
         [Fact]
         public void TheList_KeptWithTheClient_IsRead_AndABadSaveFolderIsLeftOut()
         {
-            Assert.True(SteamEmulatorSaves.All.Count >= 8);
+            Assert.True(SteamEmulatorSaves.All.Count >= 18);
             Assert.Contains(SteamEmulatorSaves.All, e => e.Id == "rune");
-            Assert.All(SteamEmulatorSaves.All, e => Assert.NotEmpty(e.Saves));
+            // Each one is told by its files, or searches saves
+            Assert.All(SteamEmulatorSaves.All, e => Assert.True(e.Markers.Count > 0 || e.Saves.Any(s => s.Contains('*'))));
 
             var parsed = SteamEmulatorSaves.Parse("""
                 [ { "id": "a", "name": "A", "saves": [ "C:/Saves/{AppId}" ] },
@@ -167,6 +169,93 @@ namespace GameVault.Core.Tests
 
             Assert.Null(SteamEmulatorSaves.RestoreFromBackup(backup, Game, Windows));
             Assert.False(Directory.Exists(Gse()));
+        }
+
+        [Fact]
+        public void ASaveOfACrackNotInTheList_IsFoundByItsFolder_AndAnyOtherFolderIsLeft()
+        {
+            DateTime played = new(2026, 11, 2, 20, 0, 0, DateTimeKind.Utc);
+            // PLAZA's folder beside RUNE's, an unknown group's folder holding "remote"
+            Put(Path.Combine(root, "Public", "Documents", "Steam", "PLAZA", "1202200"), "remote/slot1.sav", "plaza save", played);
+            Put(Path.Combine(root, "AppData", "Roaming", "XYZ", "1202200"), "Saves/slot1.sav", "xyz save", played.AddDays(-1));
+            // A program's folder that happens to have the number: not a save
+            Put(Path.Combine(root, "AppData", "Local", "SomeLauncher", "1202200"), "cache.bin", "cache", played.AddDays(1));
+            GseVersion(Game);
+
+            var found = SteamEmulatorSaves.Existing(Game, "1202200", Windows);
+            Assert.Equal(new[] { "PLAZA", "XYZ" }, found.OrderBy(f => f.Label).Select(f => f.Label));
+
+            CarriedOverSave? carried = SteamEmulatorSaves.CarryOver(Game, Windows);
+            Assert.Equal("PLAZA", carried?.From.Label);
+            Assert.Equal("plaza save", File.ReadAllText(Path.Combine(Gse(), "slot1.sav")));
+        }
+
+        [Fact]
+        public void ACrackWithTwoFolders_GetsTheSaveInEach_AndAGroupWithoutAKnownFolderIsNamed()
+        {
+            Put(Rune(), "slot1.sav", "rune save");
+            string codex = Path.Combine(root, "codex");
+            Put(codex, "steam_api64.cdx");
+            Put(codex, "steam_emu.ini", "AppId=1202200\n");
+
+            var carried = SteamEmulatorSaves.CarryOver(codex, Windows);
+            Assert.Equal(2, carried!.To.Folders.Count);
+            Assert.All(carried.To.Folders, folder => Assert.Equal("rune save", File.ReadAllText(Path.Combine(folder, "slot1.sav"))));
+
+            // TENOKE: told by its files, its folder searched only
+            string tenoke = Path.Combine(root, "tenoke");
+            Put(tenoke, "tenoke.ini", "[TENOKE]\nid = 1202200\n");
+            Assert.Equal("TENOKE", SteamEmulatorSaves.Detect(tenoke)?.Name);
+            Assert.Equal("1202200", SteamEmulatorSaves.AppIdOf(tenoke));
+            Assert.Null(SteamEmulatorSaves.Target(tenoke, Windows));
+            Assert.Null(SteamEmulatorSaves.CarryOver(tenoke, Windows));
+
+            // A group's crack SanctuaryVault applied, not in the list: named by its folder
+            string other = Path.Combine(root, "other");
+            Put(other, "Game.exe");
+            Directory.CreateDirectory(Path.Combine(other, CrackFolder.FolderName));
+            File.WriteAllText(Path.Combine(other, CrackFolder.FolderName, "crack.json"), """{"Name":"FCKDRM","Applied":true,"Files":[]}""");
+            Assert.Equal("FCKDRM", SteamEmulatorSaves.Detect(other)?.Name);
+            File.WriteAllText(Path.Combine(other, CrackFolder.FolderName, "crack.json"), """{"Name":"Crack","Applied":true,"Files":[]}""");
+            Assert.Null(SteamEmulatorSaves.Detect(other));
+        }
+
+        [Fact]
+        public void TheTwoGoldbergs_AreToldByTheirLibrary()
+        {
+            Put(Game, "steam_api64.dll", "MZ...GSE Saves...");
+            Put(Game, "steam_settings/steam_appid.txt", "1202200");
+            Assert.Equal("gse", SteamEmulatorSaves.Detect(Game)?.Id);
+
+            string goldberg = Path.Combine(root, "goldberg");
+            Put(goldberg, "steam_api64.dll", "MZ...Goldberg SteamEmu Saves...");
+            Assert.Equal("goldberg", SteamEmulatorSaves.Detect(goldberg)?.Id);
+        }
+
+        [Fact]
+        public void ACrackWhoseFolderIsNotKnown_StartingANewGame_IsToldWhenTheGameCloses()
+        {
+            DateTime played = new(2026, 12, 1, 20, 0, 0, DateTimeKind.Utc);
+            Put(Rune(), "slot1.sav", "rune: level 30", played);
+            string tenoke = Path.Combine(root, "tenoke");
+            Put(tenoke, "tenoke.ini", "id = 1202200\n");
+            var before = SteamEmulatorSaves.Snapshot(tenoke, Windows);
+
+            // While playing, TENOKE starts its own save in a folder of its own
+            string fresh = Path.Combine(root, "AppData", "Roaming", "TENOKE", "1202200");
+            Put(fresh, "slot1.sav", "tenoke: level 1");
+
+            StartedOverSave? started = SteamEmulatorSaves.StartedOver(tenoke, Windows, before);
+            Assert.Equal("TENOKE", started?.Fresh.Label);
+            Assert.Equal("RUNE", started?.Older.Label);
+
+            string keep = Path.Combine(root, "history", "new");
+            SteamEmulatorSaves.TakeBack(started!.Fresh.Path, started.Older.Path, keep);
+            Assert.Equal("rune: level 30", File.ReadAllText(Path.Combine(fresh, "slot1.sav")));
+            Assert.Equal("tenoke: level 1", File.ReadAllText(Path.Combine(keep, "slot1.sav")));
+
+            // Played on with the same crack: nothing to tell
+            Assert.Null(SteamEmulatorSaves.StartedOver(tenoke, Windows, SteamEmulatorSaves.Snapshot(tenoke, Windows)));
         }
 
         [Fact]

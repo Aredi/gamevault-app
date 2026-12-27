@@ -474,8 +474,9 @@ namespace gamevault.UserControls
                 }
                 await Task.Run(() => Helper.Platform.Antivirus.Accept(path, removed));
             }
-            // A save made with the crack of the version before (RUNE, Goldberg...): copied where this version's crack reads it
-            GameVault.Core.CloudSaves.CarriedOverSave? carried = await SaveGameHelper.CarryOverEmulatorSave(path);
+            // The crack plays as the player's Steam account; a save made with the crack of the version before (RUNE,
+            // Goldberg...) is copied where this version's crack reads it
+            string? crackSaves = await SaveGameHelper.Instance.BeforeGameAsync(gameId, path);
             if (SettingsViewModel.Instance.CloudSaves)
             {
                 MainWindowViewModel.Instance.AppBarText = Loc.T("Syncing cloud save...");
@@ -486,12 +487,10 @@ namespace gamevault.UserControls
                     return;
                 }
             }
-            if (carried != null)
-            {
-                MainWindowViewModel.Instance.AppBarText = carried.From.Emulator is { } from
-                    ? Loc.F("Your {0} save was carried over to this version's crack ({1})", from.Name, carried.To.Emulator.Name)
-                    : Loc.F("The save in the game's folder was carried over to this version's crack ({0})", carried.To.Emulator.Name);
-            }
+            // Saves of another Steam account (another crack's) copied to the player's; what the game has is noted
+            crackSaves = await SaveGameHelper.Instance.AfterRestoreAsync(gameId, path) ?? crackSaves;
+            if (crackSaves != null)
+                MainWindowViewModel.Instance.AppBarText = crackSaves;
             string savedExecutable = Preferences.Get(AppConfigKey.Executable, Path.Combine(path, "gamevault-exec"));
             string parameter = Preferences.Get(AppConfigKey.LaunchParameter, Path.Combine(path, "gamevault-exec"));
             if (savedExecutable == string.Empty)

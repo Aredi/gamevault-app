@@ -220,19 +220,26 @@ namespace gamevault.UserControls
             try
             {
                 var folders = Directory.Exists(directory) ? gamevault.Helper.Integrations.SaveGameHelper.WindowsFoldersOf(directory) : null;
-                var (target, saved) = folders == null ? (null, null) : await Task.Run(() =>
+                var (emulator, target, saved, account) = folders == null ? (null, null, null, false) : await Task.Run(() =>
                 {
-                    var found = GameVault.Core.CloudSaves.SteamEmulatorSaves.Target(directory, folders);
-                    return (found, found == null ? null : GameVault.Core.CloudSaves.SteamEmulatorSaves.LastChangeOf(found.Folder));
+                    var crack = GameVault.Core.CloudSaves.SteamEmulatorSaves.Detect(directory);
+                    var found = crack == null ? null : GameVault.Core.CloudSaves.SteamEmulatorSaves.Target(directory, folders);
+                    return (crack, found, found == null ? null : GameVault.Core.CloudSaves.SteamEmulatorSaves.LastChangeOf(found.Folder),
+                        crack != null && GameVault.Core.CloudSaves.SteamIds.CanForce(directory));
                 });
-                uiEmulatorSaves.IsVisible = target != null;
-                if (target == null)
+                uiEmulatorSaves.IsVisible = emulator != null;
+                if (emulator == null)
                     return;
-                emulatorSavesFolder = target.Folder;
-                uiEmulatorSavesState.Text = Loc.F("{0} · Steam game {1}", target.Emulator.Name, target.AppId);
-                uiEmulatorSavesInfo.Text = saved != null
-                    ? Loc.F("Kept in {0}. They follow the cloud save, and a version with another crack takes them back.", target.Folder)
-                    : Loc.F("No save yet: they will go to {0}.", target.Folder);
+                emulatorSavesFolder = target?.Folder;
+                uiEmulatorSavesState.Text = target != null ? Loc.F("{0} · Steam game {1}", emulator.Name, target.AppId) : emulator.Name;
+                string info = target == null
+                    ? Loc.T("Where this crack keeps its saves is not known: if it starts a new game instead of yours, you are offered to take yours back when the game closes.")
+                    : saved != null
+                        ? Loc.F("Kept in {0}. They follow the cloud save, and a version with another crack takes them back.", target.Folder)
+                        : Loc.F("No save yet: they will go to {0}.", target.Folder);
+                if (account && gamevault.Helper.Integrations.SaveGameHelper.PlayerSteamId() is ulong steamId)
+                    info += "\n" + Loc.F("Steam account of the crack: {0}, the same in every version and on all your computers.", steamId);
+                uiEmulatorSavesInfo.Text = info;
                 uiEmulatorSavesOpen.IsVisible = saved != null;
             }
             catch (Exception ex)
