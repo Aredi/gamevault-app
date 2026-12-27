@@ -9,6 +9,21 @@ archives to it from any computer; it writes them into the server's games folder 
 - the archive is written as `<name>.partial` and renamed when complete, so the server never indexes half a game;
 - only plain archive names are accepted (`.zip`, `.7z`, `.rar`, `.iso`, `.tar.gz`, ...), never a path.
 
+## Files put in the games folder by hand
+
+The service looks at the top of the games folder every 30 seconds and **renames** the files whose name the GameVault
+server does not understand, once their copy is over (each renaming is in the log, and never replaces another file):
+
+- an archive without its extension gets it, from its content: `Game (1.08)` → `Game (v1.08).7z`;
+- the version gets the "v" the server needs: `Game (1.08).7z` → `Game (v1.08).7z`;
+- `Game 1.08 (W_P).7z` → `Game (v1.08) (W_P).7z`, only when the folder already has `Game`: it becomes its new version.
+
+Unfinished copies (`.partial`, `.part`, ...), split archives and files put aside (`Game.zip.old`) are left alone. If the
+folder is also the one of RomM, RomM sees the new name at its next scan.
+
+An archive's password is set on the game's page of the client. A password that two games or more share is also tried on
+the games that have none.
+
 ## Run
 
 See `docker-compose.example.yml`: mount the games folder of the GameVault server as `/files`, set

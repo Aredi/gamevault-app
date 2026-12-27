@@ -1500,7 +1500,7 @@ namespace gamevault.UserControls
                     // Or the one of before is still there, but the old version's (a setup's, replaced by a portable game)
                     string? moved = await Task.Run(() => GameVault.Core.Library.UpdatedExecutable.Choose(files, Preferences.Get(AppConfigKey.Executable, settings), oldFiles, newFiles,
                         () => GameVault.Core.Publishing.ExecutableFinder.Rank(files, ViewModel.Game?.Metadata?.Title ?? ViewModel.Game?.Title ?? "", SettingsViewModel.Instance.IgnoreList ?? Array.Empty<string>())
-                            .FirstOrDefault(candidate => candidate.Score > -50)?.RelativePath));
+                            .FirstOrDefault(candidate => candidate.IsLikely)?.RelativePath));
                     if (moved != null)
                         Preferences.Set(AppConfigKey.Executable, moved, settings);
                 }

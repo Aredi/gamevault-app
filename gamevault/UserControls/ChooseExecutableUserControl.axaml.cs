@@ -54,7 +54,7 @@ namespace gamevault.UserControls
                 var ranked = ExecutableFinder.Rank(installationDirectory, title, ignored)
                     .Concat(ExecutableFinder.Rank(installationDirectory, title, ignored, linux: true))
                     .OrderByDescending(c => c.Score).ThenByDescending(c => c.Size).Take(25).ToList();
-                var recommended = ranked.FirstOrDefault(c => c.Score > -50);
+                var recommended = ranked.FirstOrDefault(c => c.IsLikely);
                 var rows = ranked.Select(c => new ExecutableRow(Path.GetFullPath(Path.Combine(installationDirectory, c.RelativePath)), c.RelativePath, c.Size, c == recommended)).ToList();
                 // A program chosen before that the ranking does not list (a script): shown too
                 if (File.Exists(current) && !rows.Any(r => r.Path == current))

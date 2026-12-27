@@ -228,7 +228,7 @@ namespace gamevault.UserControls.SettingsComponents
             else
             {
                 ViewModel.TypeIndex = isSetup ? 1 : 0;
-                ViewModel.Executables = analysis.windows.Where(c => c.Score > -50).Select(c => c.RelativePath).ToList();
+                ViewModel.Executables = analysis.windows.Where(c => c.IsLikely).Select(c => c.RelativePath).ToList();
             }
             ViewModel.SelectedExecutable = ViewModel.Executables.FirstOrDefault();
             DetectInstaller();

@@ -129,7 +129,11 @@ namespace GameVault.Core.Publishing
         }
     }
 
-    public record ExecutableCandidate(string RelativePath, long Size, int Score);
+    public record ExecutableCandidate(string RelativePath, long Size, int Score)
+    {
+        /// <summary>Not an installer, a redistributable or an ignored name: may be the game.</summary>
+        public bool IsLikely => Score > -50;
+    }
 
     public static class ExecutableFinder
     {

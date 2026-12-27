@@ -584,7 +584,7 @@ namespace gamevault.UserControls
                 var ranked = GameVault.Core.Publishing.ExecutableFinder.Rank(directory, title ?? "", ignored);
                 if (ranked.Count == 0)
                     ranked = GameVault.Core.Publishing.ExecutableFinder.Rank(directory, title ?? "", ignored, linux: true);
-                var best = ranked.FirstOrDefault(c => c.Score > -50);
+                var best = ranked.FirstOrDefault(c => c.IsLikely);
                 if (best != null)
                 {
                     if (!File.Exists(Path.Combine(directory, "gamevault-exec")))

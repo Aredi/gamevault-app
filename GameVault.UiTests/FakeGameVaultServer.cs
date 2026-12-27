@@ -222,6 +222,8 @@ namespace GameVault.UiTests
         public ConcurrentDictionary<int, bool> HypervisorGames { get; } = new();
         public string HypervisorText { get; set; } = "";
         public ConcurrentDictionary<int, string> ArchivePasswords { get; } = new();
+        /// <summary>The password several games share, answered for the games without their own.</summary>
+        public string? UsualArchivePassword { get; set; }
         /// <summary>The service's emulators by game (GET /retro/emulators), as it answers them.</summary>
         public string EmulatorsJson { get; set; } = "{\"emulators\":[],\"games\":{}}";
 
@@ -781,7 +783,10 @@ namespace GameVault.UiTests
                         response.StatusCode = 204;
                     }
                     else
-                        await Json(response, new { password = ArchivePasswords.TryGetValue(game, out string? password) ? password : null });
+                    {
+                        bool own = ArchivePasswords.TryGetValue(game, out string? password);
+                        await Json(response, new { password = own ? password : UsualArchivePassword, usual = !own && UsualArchivePassword != null });
+                    }
                 }
                 else if (path == "/hypervisor/text")
                 {

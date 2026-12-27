@@ -10,26 +10,25 @@ namespace GameVault.Uploader
     public static partial class GameFileNames
     {
         /// <summary>The name <paramref name="name"/> should have; itself when it is fine.</summary>
-        /// <param name="archive">The archive extension its content tells (".7z"), null when it is not one.</param>
+        /// <param name="archive">Reads the archive extension the content tells (".7z"), null when it is not one; asked only when the name does not say.</param>
         /// <param name="others">The other files of the folder.</param>
-        public static string Fix(string name, string? archive, IEnumerable<string> others)
+        public static string Fix(string name, Func<string?> archive, IEnumerable<string> others)
         {
             string extension = Path.GetExtension(name);
-            if (!IsExtension(extension))
+            if (!IsArchive(extension))
             {
-                if (archive == null)
+                // Still arriving, in pieces, or put aside ("Game.zip.old"): not a game to show
+                if (LeftAlone().IsMatch(extension) || IsArchive(Path.GetExtension(Path.GetFileNameWithoutExtension(name))) || archive() is not string found)
                     return name;
-                extension = archive;
-                name += archive;
+                extension = found;
+                name += found;
             }
-            else if (!UploadStore.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
-                return name;
 
-            string stem = VersionWithoutV().Replace(name[..^extension.Length], "(v$1)");
-            // "Title 1.08": a new version only when the folder has "Title", else the number may be the title's
-            if (TrailingVersion().Match(stem) is { Success: true } match
+            string stem = VersionInParentheses().Replace(name[..^extension.Length], "(v$1)");
+            // "Title 1.08 (W_P)": a new version only when the folder has "Title", else the number may be the title's
+            if (!stem.Contains("(v") && BareVersion().Match(stem) is { Success: true } match
                 && others.Any(other => string.Equals(Title(other), match.Groups[1].Value, StringComparison.OrdinalIgnoreCase)))
-                stem = $"{match.Groups[1].Value} (v{match.Groups[2].Value})";
+                stem = $"{match.Groups[1].Value} (v{match.Groups[2].Value}){match.Groups[3].Value}";
             return stem + extension;
         }
 
@@ -49,18 +48,17 @@ namespace GameVault.Uploader
             return read == head.Length && Encoding.ASCII.GetString(head, 32769, 5) is "CD001" or "BEA01" ? ".iso" : null;
         }
 
-        /// <summary>".7z", ".partial", ".001"; not the ".08)" of "Title (1.08)".</summary>
-        private static bool IsExtension(string extension) => RealExtension().IsMatch(extension);
+        private static bool IsArchive(string extension) => UploadStore.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
 
         /// <summary>The title the GameVault server reads: without the extension and what is in parentheses.</summary>
         private static string Title(string name) => Spaces().Replace(Parentheses().Replace(Path.GetFileNameWithoutExtension(name), ""), " ").Trim();
 
-        [GeneratedRegex(@"^\.([a-z][a-z0-9]*|7z|\d{3})$", RegexOptions.IgnoreCase)]
-        private static partial Regex RealExtension();
-        [GeneratedRegex(@"\((\d+(?:[._]\d+)+)\)")]
-        private static partial Regex VersionWithoutV();
-        [GeneratedRegex(@"^(.*\S)[ _-]+v?(\d+(?:[._]\d+)+)$", RegexOptions.IgnoreCase)]
-        private static partial Regex TrailingVersion();
+        [GeneratedRegex(@"^\.(partial|part|crdownload|download|filepart|tmp|temp|!qb|jar|apk|001|[rz]\d\d)$", RegexOptions.IgnoreCase)]
+        private static partial Regex LeftAlone();
+        [GeneratedRegex(@"\(V?(\d+(?:[._]\d+)+)\)")]
+        private static partial Regex VersionInParentheses();
+        [GeneratedRegex(@"^(.*[^\s_-])[\s_-]+v?(\d+(?:[._]\d+)+)((?:\s*\([^)]*\))*)$", RegexOptions.IgnoreCase)]
+        private static partial Regex BareVersion();
         [GeneratedRegex(@"\([^)]*\)")]
         private static partial Regex Parentheses();
         [GeneratedRegex(@"\s+")]
@@ -72,6 +70,8 @@ namespace GameVault.Uploader
     {
         private static readonly TimeSpan Every = TimeSpan.FromSeconds(30);
         private Dictionary<string, (long Size, DateTime Written)> seen = new();
+        /// <summary>The files whose problem was told: once each, not at every look.</summary>
+        private readonly HashSet<string> told = new();
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -79,7 +79,7 @@ namespace GameVault.Uploader
             do
             {
                 try { Pass(); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { logger.LogWarning(ex, "The games folder could not be read"); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { WarnOnce(options.FilesDirectory, "the folder could not be read", ex); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -91,31 +91,40 @@ namespace GameVault.Uploader
             var names = files.Select(file => file.Name).ToList();
             var before = seen;
             seen = files.ToDictionary(file => file.Name, file => (file.Length, file.LastWriteTimeUtc));
+            told.IntersectWith(names);
             foreach (FileInfo file in files)
             {
                 if (!before.TryGetValue(file.Name, out var last) || last != seen[file.Name])
                     continue;
+                string name = file.Name;
                 try
                 {
-                    var others = names.Where(name => name != file.Name).ToList();
-                    // Read only when the name needs it
-                    string name = GameFileNames.Fix(file.Name, null, others);
-                    if (name == file.Name && GameFileNames.Fix(file.Name, ".zip", others) != name)
-                    {
-                        using FileStream content = file.OpenRead();
-                        name = GameFileNames.Fix(file.Name, GameFileNames.ArchiveExtension(content), others);
-                    }
-                    if (name == file.Name)
+                    string better = GameFileNames.Fix(name, () => ArchiveExtension(file), names.Where(other => other != name));
+                    if (better == name)
                         continue;
-                    string target = Path.Combine(options.FilesDirectory, name);
+                    string target = Path.Combine(options.FilesDirectory, better);
                     if (File.Exists(target))
+                    {
+                        WarnOnce(name, $"\"{better}\" already exists");
                         continue;
-                    string old = file.Name;
+                    }
                     File.Move(file.FullName, target);
-                    logger.LogInformation("Renamed {Old} to {New}, for the GameVault server to see it", old, name);
+                    logger.LogInformation("Renamed {Old} to {New}, for the GameVault server to see it", name, better);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { logger.LogWarning(ex, "{File} could not be renamed", file.Name); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { WarnOnce(name, "it could not be read or renamed", ex); }
             }
+        }
+
+        private static string? ArchiveExtension(FileInfo file)
+        {
+            using FileStream content = file.OpenRead();
+            return GameFileNames.ArchiveExtension(content);
+        }
+
+        private void WarnOnce(string file, string problem, Exception? ex = null)
+        {
+            if (told.Add(file))
+                logger.LogWarning(ex, "{File} keeps its name: {Problem}", file, problem);
         }
     }
 }

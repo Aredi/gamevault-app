@@ -101,6 +101,37 @@ namespace GameVault.UiTests
         }
 
         [AvaloniaFact]
+        public async Task ThePasswordOtherGamesShare_OpensTheArchive_ButIsNotShownAsTheGamesOwn()
+        {
+            var session = await TestSession.GetAsync();
+            SanctuaryService.Current = session.Server.Url;
+            byte[] archive = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "locked.zip"));
+            Game game = session.Server.AddGame(9152, "Locked Too", GameType.WINDOWS_SETUP, archive, "Locked Too (W_S).zip");
+            bool autoExtract = SettingsViewModel.Instance.AutoExtract;
+            try
+            {
+                SettingsViewModel.Instance.AutoExtract = true;
+                session.Server.UsualArchivePassword = "elamigos";
+                // What an administrator reads on the game's page
+                Assert.Equal("", await ArchivePasswordService.GetAsync(game.ID, ownOnly: true));
+
+                await MainWindowViewModel.Instance.Downloads.TryStartDownload(game);
+                string exe = Path.Combine(session.DownloadFolder(game), "Extract", "game.exe");
+                await TestSession.WaitUntil(() => File.Exists(exe), Timeout, "the archive to be extracted with the usual password");
+                Assert.Null(DialogService.Current);
+
+                await ArchivePasswordService.SetAsync(game.ID, "its own");
+                Assert.Equal("its own", await ArchivePasswordService.GetAsync(game.ID, ownOnly: true));
+            }
+            finally
+            {
+                session.Server.UsualArchivePassword = null;
+                session.Server.ArchivePasswords.Clear();
+                SettingsViewModel.Instance.AutoExtract = autoExtract;
+            }
+        }
+
+        [AvaloniaFact]
         public async Task AnArchiveThatWontFitOnTheDisk_IsNotExtracted_AndKept()
         {
             var session = await TestSession.GetAsync();
