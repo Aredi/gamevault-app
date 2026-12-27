@@ -29,13 +29,12 @@ namespace GameVault.UiTests
             await MainWindowViewModel.Instance.Downloads.TryStartDownload(v1);
             string installation = session.InstallFolder(v1);
             string files = Path.Combine(installation, "Files");
-            await TestSession.WaitUntil(() => CrackFolder.Read(installation) is { Applied: true } && InstallViewModel.Instance.InstalledGames.Any(g => g.Key.ID == v1.ID),
+            string Text(string path) => File.Exists(Path.Combine(files, path)) ? File.ReadAllText(Path.Combine(files, path)) : "";
+            // The ledger says applied before the crack's files are copied (a failure half way still knows what to undo),
+            // and the game is registered before its crack goes over it: its files are waited for
+            await TestSession.WaitUntil(() => CrackFolder.Read(installation) is { Applied: true } && InstallViewModel.Instance.InstalledGames.Any(g => g.Key.ID == v1.ID)
+                && Text("Game/Game.exe") == "cracked v1" && Text("Game/Plugins/steam_api64.dll") == "emu v1" && Text("Game/Plugins/steam_emu.ini") == "[emu]",
                 Timeout, "the game to be installed with its crack");
-
-            string Text(string path) => File.ReadAllText(Path.Combine(files, path));
-            Assert.Equal("cracked v1", Text("Game/Game.exe"));
-            Assert.Equal("emu v1", Text("Game/Plugins/steam_api64.dll"));
-            Assert.Equal("[emu]", Text("Game/Plugins/steam_emu.ini"));
             Assert.False(Directory.Exists(Path.Combine(files, "RUNE")));
             Assert.DoesNotContain(InstallManifest.Read(installation)!, file => file.StartsWith("RUNE/"));
             Assert.Empty(await gamevault.Helper.Platform.Antivirus.MissingAsync(installation));

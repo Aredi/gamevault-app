@@ -1378,7 +1378,9 @@ namespace GameVault.UiTests
                 return Task.FromResult<string?>(search.StartsWith("Zelda") ? null : "video-" + search.Length);
             };
             GameThemes.PreloadPause = TimeSpan.Zero;
-            File.Delete(GameThemes.File);
+            // Its folder is made by the first theme kept: not there yet when this scenario runs first
+            if (File.Exists(GameThemes.File))
+                File.Delete(GameThemes.File);
             GameThemes.Forget();
             try
             {

@@ -53,10 +53,26 @@ namespace GameVault.UiTests
                 await ActivityUserControl.ReactAsync(line, "GG");
                 Shot(window, "1-activity");
                 // "Réagir" offers the emojis in a row
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                Button add = page.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("add") && b.DataContext == line);
-                add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                // Found by its key: the page may have loaded its lines again since (a scenario before left it refreshing)
+                Button? add = null;
+                try
+                {
+                    await TestSession.WaitUntil(() =>
+                    {
+                        window.UpdateLayout();
+                        Dispatcher.UIThread.RunJobs();
+                        add = page.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("add") && b.DataContext is ActivityFeedItem item && item.Key == key);
+                        return add != null;
+                    }, TimeSpan.FromSeconds(10), "the line's \"React\" button");
+                }
+                catch (TimeoutException ex)
+                {
+                    var buttons = page.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("add")).ToList();
+                    throw new TimeoutException($"{ex.Message} (lines: {page.Items.Count}, the same line: {page.Items.Contains(line)}, React buttons: {buttons.Count}, "
+                        + $"page shown in this window: {page.GetVisualRoot() == window}, its parent: {page.Parent?.GetType().Name})");
+                }
+                line = (ActivityFeedItem)add!.DataContext!;
+                add!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 Shot(window, "2-react-picker");
                 var picks = Assert.IsType<StackPanel>(page.Picker!.Content).Children.OfType<Button>().ToList();
