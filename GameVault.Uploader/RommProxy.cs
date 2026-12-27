@@ -142,44 +142,58 @@ namespace GameVault.Uploader
         private async Task<object> ReadGamesAsync(int platformId)
         {
             CancellationToken cancellationToken = CancellationToken.None;
-            using JsonDocument page = await GetJsonAsync($"api/roms?platform_ids={platformId}&limit=10000&order_by=name", cancellationToken);
-            return page.RootElement.GetProperty("items").EnumerateArray().Select(r =>
+            var games = new List<object>();
+            // RomM sends 1000 games at most per page (since 5.5)
+            while (true)
             {
-                JsonElement about = r.TryGetProperty("metadatum", out JsonElement metadatum) ? metadatum : default;
-                JsonElement hltb = r.TryGetProperty("hltb_metadata", out JsonElement howLong) ? howLong : default;
-                return new
-                {
-                    id = Number(r, "id"),
-                    name = Text(r, "name") ?? Text(r, "fs_name_no_ext"),
-                    fileName = Text(r, "fs_name"),
-                    size = Number(r, "fs_size_bytes"),
-                    cover = Media(Text(r, "path_cover_large") ?? Text(r, "path_cover_small")),
-                    // The cover's path stays when an admin fixes the match: its source tells the clients to take it again
-                    coverVersion = Version(Text(r, "url_cover")),
-                    summary = Text(r, "summary"),
-                    // What the library shows of a game: picked one by one (RomM's metadata also hold its providers' keys)
-                    released = Decimal(about, "first_release_date") is double date ? (long?)date : null,
-                    rating = Decimal(about, "average_rating"),
-                    genres = Texts(about, "genres"),
-                    companies = Texts(about, "companies"),
-                    franchises = Texts(about, "franchises"),
-                    modes = Texts(about, "game_modes"),
-                    ageRatings = Texts(about, "age_ratings"),
-                    // RomM writes "null" when it does not know
-                    players = about.ValueKind == JsonValueKind.Object && Text(about, "player_count") is string players && players != "null" ? players : null,
-                    regions = Texts(r, "regions"),
-                    languages = Texts(r, "languages"),
-                    screenshots = r.TryGetProperty("merged_screenshots", out JsonElement shots) && shots.ValueKind == JsonValueKind.Array
-                        ? shots.EnumerateArray().Select(s => Media(s.GetString())).OfType<string>().Take(12).ToArray()
-                        : Array.Empty<string>(),
-                    manual = Media(Text(r, "path_manual")),
-                    video = Text(r, "youtube_video_id"),
-                    // Seconds to finish the main story, from HowLongToBeat
-                    mainStory = Decimal(hltb, "main_story") is double story && story > 0 ? (long?)story : null,
-                    // Several files: RomM sends them as one zip, which the client unpacks
-                    multi = r.TryGetProperty("has_multiple_files", out JsonElement multi) && multi.ValueKind == JsonValueKind.True,
-                };
-            }).ToList();
+                using JsonDocument page = await GetJsonAsync($"api/roms?platform_ids={platformId}&limit={RomsPage}&offset={games.Count}&order_by=name", cancellationToken);
+                int before = games.Count;
+                games.AddRange(page.RootElement.GetProperty("items").EnumerateArray().Select(Game));
+                int got = games.Count - before;
+                if (got < RomsPage || page.RootElement.TryGetProperty("total", out JsonElement total) && total.ValueKind == JsonValueKind.Number && games.Count >= total.GetInt32())
+                    return games;
+            }
+        }
+
+        public const int RomsPage = 1000;
+
+        /// <summary>A game of RomM as the clients know it.</summary>
+        private object Game(JsonElement r)
+        {
+            JsonElement about = r.TryGetProperty("metadatum", out JsonElement metadatum) ? metadatum : default;
+            JsonElement hltb = r.TryGetProperty("hltb_metadata", out JsonElement howLong) ? howLong : default;
+            return new
+            {
+                id = Number(r, "id"),
+                name = Text(r, "name") ?? Text(r, "fs_name_no_ext"),
+                fileName = Text(r, "fs_name"),
+                size = Number(r, "fs_size_bytes"),
+                cover = Media(Text(r, "path_cover_large") ?? Text(r, "path_cover_small")),
+                // The cover's path stays when an admin fixes the match: its source tells the clients to take it again
+                coverVersion = Version(Text(r, "url_cover")),
+                summary = Text(r, "summary"),
+                // What the library shows of a game: picked one by one (RomM's metadata also hold its providers' keys)
+                released = Decimal(about, "first_release_date") is double date ? (long?)date : null,
+                rating = Decimal(about, "average_rating"),
+                genres = Texts(about, "genres"),
+                companies = Texts(about, "companies"),
+                franchises = Texts(about, "franchises"),
+                modes = Texts(about, "game_modes"),
+                ageRatings = Texts(about, "age_ratings"),
+                // RomM writes "null" when it does not know
+                players = about.ValueKind == JsonValueKind.Object && Text(about, "player_count") is string players && players != "null" ? players : null,
+                regions = Texts(r, "regions"),
+                languages = Texts(r, "languages"),
+                screenshots = r.TryGetProperty("merged_screenshots", out JsonElement shots) && shots.ValueKind == JsonValueKind.Array
+                    ? shots.EnumerateArray().Select(s => Media(s.GetString())).OfType<string>().Take(12).ToArray()
+                    : Array.Empty<string>(),
+                manual = Media(Text(r, "path_manual")),
+                video = Text(r, "youtube_video_id"),
+                // Seconds to finish the main story, from HowLongToBeat
+                mainStory = Decimal(hltb, "main_story") is double story && story > 0 ? (long?)story : null,
+                // Several files: RomM sends them as one zip, which the client unpacks
+                multi = r.TryGetProperty("has_multiple_files", out JsonElement multi) && multi.ValueKind == JsonValueKind.True,
+            };
         }
 
         private static (DateTime Until, Task<object> Series) series;

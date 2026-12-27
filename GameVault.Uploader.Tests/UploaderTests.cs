@@ -231,12 +231,19 @@ namespace GameVault.Uploader.Tests
             if (request.Headers.Authorization?.Parameter != Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("viewer:pass")))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
             string path = request.RequestUri!.PathAndQuery;
-            if (path == "/api/roms?platform_ids=3&limit=10000&order_by=name")
+            if (path == "/api/roms?platform_ids=3&limit=1000&offset=0&order_by=name")
                 Interlocked.Increment(ref GamesListed);
+            // A platform of 1001 games: RomM sends 1000 at most per page
+            if (path.StartsWith("/api/roms?platform_ids=5&limit=1000&offset=", StringComparison.Ordinal))
+            {
+                int offset = int.Parse(path.Split("offset=")[1].Split('&')[0]);
+                var items = Enumerable.Range(offset, Math.Max(0, Math.Min(1000, 1001 - offset))).Select(i => new { id = 5000 + i, name = $"Game {i}" }).ToArray();
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { items, total = 1001, limit = 1000, offset }) });
+            }
             HttpResponseMessage answer = path switch
             {
                 "/api/platforms" => new(HttpStatusCode.OK) { Content = JsonContent.Create(new object[] { new { id = 3, slug = "nes", name = "Nintendo Entertainment System", display_name = "NES", rom_count = 1 }, new { id = 4, slug = "dos", name = "DOS", display_name = (string?)null, rom_count = 0 } }) },
-                "/api/roms?platform_ids=3&limit=10000&order_by=name" => new(HttpStatusCode.OK) { Content = JsonContent.Create(new { items = new[] { new { id = 40, name = "Zelda", fs_name = "Zelda (E).nes", fs_size_bytes = Rom.Length, path_cover_large = "/assets/romm/resources/roms/3/40/cover/big.png?ts=1", url_cover = "https://images.igdb.com/igdb/image/upload/t_cover_big/co1.jpg", summary = "A sword", has_multiple_files = false,
+                "/api/roms?platform_ids=3&limit=1000&offset=0&order_by=name" => new(HttpStatusCode.OK) { Content = JsonContent.Create(new { items = new[] { new { id = 40, name = "Zelda", fs_name = "Zelda (E).nes", fs_size_bytes = Rom.Length, path_cover_large = "/assets/romm/resources/roms/3/40/cover/big.png?ts=1", url_cover = "https://images.igdb.com/igdb/image/upload/t_cover_big/co1.jpg", summary = "A sword", has_multiple_files = false,
                     metadatum = new { genres = new[] { "Adventure" }, companies = new[] { "Nintendo", "Nintendo" }, first_release_date = 509328000000L, average_rating = 88.5, player_count = "1", game_modes = new[] { "Single player" } },
                     hltb_metadata = new { main_story = 32400 }, regions = new[] { "Europe" }, languages = new[] { "French" },
                     merged_screenshots = new[] { "/assets/romm/resources/roms/3/40/screenshots/0.jpg", "/assets/romm/resources/roms/3/40/../../9/secret.jpg" },
@@ -872,6 +879,14 @@ namespace GameVault.Uploader.Tests
                 id = Assert.Single(again.RootElement.EnumerateArray()).GetProperty("id").GetString()!;
             Assert.Equal(HttpStatusCode.NoContent, (await player.DeleteAsync($"/remote/installs/{id}")).StatusCode);
             Assert.Equal("[]", await player.GetStringAsync("/remote/installs"));
+        }
+
+        [Fact]
+        public async Task RetroGames_OfABigPlatform_AreAllRead_PageByPage()
+        {
+            using JsonDocument games = JsonDocument.Parse(await Client("user").GetStringAsync("/retro/platforms/5/games"));
+            Assert.Equal(1001, games.RootElement.GetArrayLength());
+            Assert.Equal(6000, games.RootElement[1000].GetProperty("id").GetInt32());
         }
 
         [Fact]
