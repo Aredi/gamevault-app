@@ -27,6 +27,35 @@ namespace GameVault.Core.Tests
         }
 
         [Fact]
+        public void ASetupReplacedByAPortableGame_StartsTheNewExecutable()
+        {
+            Write("QueensDomain.exe", "old");
+            Write("Files/QueensDomain/QueensDomain.exe", "new");
+            string files = Path.Combine(root, "Files");
+            string[] arrived = { "QueensDomain/Engine/deep/QueensDomain.exe", "QueensDomain/QueensDomain.exe" };
+            Assert.Equal(Path.Combine(files, "QueensDomain", "QueensDomain.exe"), UpdatedExecutable.Choose(files, Path.Combine(root, "QueensDomain.exe"), null, arrived, () => null));
+            // Renamed by the new version: the most likely one, or the old one when there is none
+            Assert.Equal(Path.Combine(files, "Game.exe"), UpdatedExecutable.Choose(files, Path.Combine(root, "QueensDomain.exe"), null, new[] { "Game.exe" }, () => "Game.exe"));
+            Assert.Null(UpdatedExecutable.Choose(files, Path.Combine(root, "QueensDomain.exe"), null, new[] { "data.pak" }, () => null));
+        }
+
+        [Fact]
+        public void AnUpdatedPortableGame_KeepsItsExecutable_UnlessItIsTheOldVersions()
+        {
+            Write("Files/v1/Game.exe");
+            Write("Files/v2/Game.exe");
+            Write("Files/ModLoader.exe");
+            string files = Path.Combine(root, "Files"), old = Path.Combine(files, "v1", "Game.exe"), mod = Path.Combine(files, "ModLoader.exe");
+            string[] arrived = { "v2/Game.exe" };
+            Assert.Equal(Path.Combine(files, "v2", "Game.exe"), UpdatedExecutable.Choose(files, old, null, arrived, () => null));
+            Assert.Null(UpdatedExecutable.Choose(files, Path.Combine(files, "v2", "Game.exe"), null, arrived, () => null));
+            // The player's own choice
+            Assert.Null(UpdatedExecutable.Choose(files, mod, null, arrived, () => "v2/Game.exe"));
+            Assert.Null(UpdatedExecutable.Choose(files, mod, new[] { "v1/Game.exe" }, arrived, () => "v2/Game.exe"));
+            Assert.Null(UpdatedExecutable.Choose(files, Path.Combine(files, "gone.exe"), null, arrived, () => "v2/Game.exe"));
+        }
+
+        [Fact]
         public void TheSameFileReplaced_IsAnUpdate()
         {
             var installed = new InstalledVersion(null, "/files/Celeste (L_P).zip", "100");

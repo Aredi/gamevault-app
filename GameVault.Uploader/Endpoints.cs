@@ -418,7 +418,11 @@ namespace GameVault.Uploader
                 var check = await users.CheckUserAsync(request, ct);
                 if (!check.Allowed)
                     return Results.Json(new { error = check.Message }, statusCode: check.Status);
-                return passwords.Enabled ? Results.Json(new { password = passwords.Get(gameId) }) : ArchivePasswordsOff();
+                if (!passwords.Enabled)
+                    return ArchivePasswordsOff();
+                string? own = passwords.Get(gameId), usual = own == null ? passwords.Usual() : null;
+                // "usual": not the game's own, only worth trying
+                return Results.Json(new { password = own ?? usual, usual = usual != null });
             });
 
             app.MapPut("/archive-passwords/games/{gameId:int}", async (int gameId, ArchivePassword asked, HttpRequest request, AdminCheck admins, ArchivePasswordStore passwords, CancellationToken ct) =>

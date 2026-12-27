@@ -383,7 +383,7 @@ namespace gamevault.UserControls
                 return;
             try
             {
-                string? password = await ArchivePasswordService.GetAsync(game.ID);
+                string? password = await ArchivePasswordService.GetAsync(game.ID, ownOnly: true);
                 uiArchivePasswordAdmin.IsVisible = password != null;
                 uiArchivePassword.Text = password ?? "";
             }

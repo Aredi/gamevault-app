@@ -717,6 +717,13 @@ namespace GameVault.Uploader.Tests
             using JsonDocument eight = JsonDocument.Parse(await player.GetStringAsync("/archive-passwords/games/8"));
             Assert.Equal(JsonValueKind.Null, eight.RootElement.GetProperty("password").ValueKind);
             Assert.Equal(HttpStatusCode.Unauthorized, (await Client(null).GetAsync("/archive-passwords/games/7")).StatusCode);
+            // Shared by several games: offered for the ones without their own, and said so
+            Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync("/archive-passwords/games/9", new { password = "elamigos" })).StatusCode);
+            using JsonDocument usual = JsonDocument.Parse(await player.GetStringAsync("/archive-passwords/games/8"));
+            Assert.Equal("elamigos", usual.RootElement.GetProperty("password").GetString());
+            Assert.True(usual.RootElement.GetProperty("usual").GetBoolean());
+            using JsonDocument own = JsonDocument.Parse(await player.GetStringAsync("/archive-passwords/games/9"));
+            Assert.False(own.RootElement.GetProperty("usual").GetBoolean());
         }
 
         [Fact]

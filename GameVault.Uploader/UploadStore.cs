@@ -13,7 +13,7 @@ namespace GameVault.Uploader
         public const long MaxChunkSize = 64L * 1024 * 1024;
         private const string PartialSuffix = ".partial";
 
-        private static readonly string[] Extensions =
+        internal static readonly string[] Extensions =
         {
             ".zip", ".7z", ".rar", ".iso", ".tar", ".gz", ".tgz", ".xz", ".txz", ".bz2", ".tbz2", ".zst",
         };

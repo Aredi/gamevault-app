@@ -31,6 +31,13 @@ namespace GameVault.Uploader
                 return All().TryGetValue(gameId, out string? password) ? password : null;
         }
 
+        /// <summary>The password several games share (the same source packs them), for the games without their own; null when none.</summary>
+        public string? Usual()
+        {
+            lock (writing)
+                return All().Values.GroupBy(password => password).Where(same => same.Count() > 1).MaxBy(same => same.Count())?.Key;
+        }
+
         /// <summary>Empty: none any more.</summary>
         public void Set(int gameId, string? password)
         {

@@ -8,6 +8,7 @@ var options = UploaderOptions.From(builder.Configuration);
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton<UploadStore>();
 builder.Services.AddSingleton<ProfileStore>();
+builder.Services.AddHostedService<GameFileWatcher>();
 builder.Services.AddSingleton<SaveStore>();
 builder.Services.AddSingleton<RemoteInstallStore>();
 builder.Services.AddSingleton<RetroSaveStore>();

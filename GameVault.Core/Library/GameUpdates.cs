@@ -25,6 +25,32 @@ namespace GameVault.Core.Library
         private static bool SamePath(string a, string b) => a.Replace('\\', '/') == b.Replace('\\', '/');
     }
 
+    public static class UpdatedExecutable
+    {
+        /// <summary>
+        /// The executable to start after an update put <paramref name="newFiles"/> in <paramref name="filesDirectory"/>.
+        /// The one of before may still exist and be the old version: an installer put it beside "Files", or the new
+        /// version comes in another folder. Null: <paramref name="current"/> stays.
+        /// </summary>
+        /// <param name="oldVersionFiles">Null when the list of the old version's files is not known (nothing old was deleted).</param>
+        /// <param name="mostLikely">The game's executable among the new files, as "/" separated relative path, when none has the name of before.</param>
+        public static string? Choose(string filesDirectory, string? current, IReadOnlyCollection<string>? oldVersionFiles, IReadOnlyCollection<string> newFiles, Func<string?> mostLikely)
+        {
+            if (string.IsNullOrEmpty(current) || !File.Exists(current))
+                return null;
+            string relative = Path.GetRelativePath(filesDirectory, current).Replace('\\', '/');
+            bool inside = !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith("../", StringComparison.Ordinal);
+            // Still there after the old files were deleted: the new version's, or one the player chose
+            if (inside && (oldVersionFiles != null || newFiles.Contains(relative, StringComparer.OrdinalIgnoreCase)))
+                return null;
+            string? found = newFiles.Where(file => string.Equals(file[(file.LastIndexOf('/') + 1)..], Path.GetFileName(current), StringComparison.OrdinalIgnoreCase))
+                .MinBy(file => file.Count(c => c == '/'));
+            if (found == null && !inside)
+                found = mostLikely();
+            return found == null ? null : Path.GetFullPath(Path.Combine(filesDirectory, found));
+        }
+    }
+
     /// <summary>
     /// The files a portable game installed ("gamevault-files" next to its settings). An update replaces them with
     /// the new version, deletes the ones the new version no longer has and leaves every other file alone:

@@ -50,6 +50,35 @@ namespace GameVault.UiTests
             await TestSession.WaitUntil(() => InstalledGameState.GamesWithUpdates().All(g => g.ID != v2.ID), TimeSpan.FromSeconds(5), "the update badge to disappear");
         }
 
+        [AvaloniaFact]
+        public async Task ASetupReplacedByAPortableVersion_StartsTheNewOne_AndDeletesNothing()
+        {
+            var session = await TestSession.GetAsync();
+            Game v1 = session.Server.AddGame(204, "Was Setup", GameType.LINUX_PORTABLE, TestSession.GameArchive(("start.sh", "#!/bin/sh\necho v1\n")), "Was Setup (L_P).tar.gz", null);
+            await MainWindowViewModel.Instance.Downloads.TryStartDownload(v1);
+            string installation = session.InstallFolder(v1);
+            string files = Path.Combine(installation, "Files"), settings = Path.Combine(installation, "gamevault-exec");
+            await TestSession.WaitUntil(() => File.Exists(Path.Combine(installation, "gamevault-files")) && InstalledGameState.Read(installation).FilePath != null
+                && InstallViewModel.Instance.InstalledGames.Any(g => g.Key.ID == v1.ID), Timeout, "the first version to be installed");
+            // As an installer leaves it: the game beside "Files", no list of its files
+            string old = Path.Combine(installation, "start.sh");
+            File.Move(Path.Combine(files, "start.sh"), old);
+            Directory.Delete(files, true);
+            File.Delete(Path.Combine(installation, "gamevault-files"));
+            File.WriteAllText(Path.Combine(installation, "slot1.sav"), "level 7");
+            Preferences.Set(AppConfigKey.Executable, old, settings);
+
+            Game v2 = session.Server.AddGame(204, "Was Setup", GameType.LINUX_PORTABLE, TestSession.GameArchive(("WasSetup/start.sh", "#!/bin/sh\necho v2\n")), "Was Setup (v1.08) (L_P).tar.gz", "v1.08");
+            await MainWindowViewModel.Instance.Library.GetGameInstalls().RestoreInstalledGames();
+            Assert.Contains(InstalledGameState.GamesWithUpdates(), g => g.ID == v2.ID);
+            await MainWindowViewModel.Instance.Downloads.UpdateGame(v2);
+
+            string started = Path.Combine(files, "WasSetup", "start.sh");
+            await TestSession.WaitUntil(() => Preferences.Get(AppConfigKey.Executable, settings) == started, Timeout, "the new version to be the one started");
+            Assert.Contains("v2", File.ReadAllText(started));
+            Assert.Equal("level 7", File.ReadAllText(Path.Combine(installation, "slot1.sav")));
+        }
+
         private static byte[] Noise(int size, int seed)
         {
             byte[] bytes = new byte[size];
