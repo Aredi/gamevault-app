@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Installer SanctuaryVault
+Comment=Installe SanctuaryVault sur le Steam Deck
+Exec=bash -c "set -o pipefail; curl -fsSL https://raw.githubusercontent.com/Aredi/gamevault-app/avalonia/packaging/steamdeck/install.sh | bash || read -rp 'Appuyez sur Entrée pour fermer '"
+Icon=system-software-install
+Terminal=true
+Categories=Game;

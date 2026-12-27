@@ -2,6 +2,7 @@ name: Release
 # Push a tag like 1.18.0 to publish:
 #  - Windows: SanctuaryVault-win-Setup.exe (installer + automatic updates) and SanctuaryVault-win-Portable.zip
 #  - Linux: SanctuaryVault.AppImage (automatic updates) and SanctuaryVault-linux-x64.tar.gz
+#  - Steam Deck: SanctuaryVault-SteamDeck.desktop, which runs packaging/steamdeck/install.sh of the avalonia branch
 #  - Mac (Apple Silicon, not signed by Apple): SanctuaryVault-osx-Setup.pkg and SanctuaryVault-osx-Portable.zip (automatic updates)
 # The packages keep the id GameVault (-u): installed builds find their updates and their folders by it
 # Installed builds update themselves from the Velopack packages (*.nupkg, releases.*.json) of the latest release.
@@ -54,7 +55,7 @@ jobs:
           mkdir upload
           cp releases/*${{ github.ref_name }}*.nupkg releases/*.json releases/RELEASES* upload/
           cp releases/GameVault.AppImage upload/SanctuaryVault.AppImage
-          cp SanctuaryVault-linux-x64.tar.gz upload/
+          cp SanctuaryVault-linux-x64.tar.gz packaging/steamdeck/SanctuaryVault-SteamDeck.desktop upload/
       - uses: actions/upload-artifact@v4
         with:
           name: linux

@@ -1590,7 +1590,9 @@ namespace GameVault.Uploader.Tests
             // The invitation, without signing in
             string invite = await Client(null).GetStringAsync("/invite");
             Assert.Contains("Rejoignez SanctuaryVault", invite);
-            Assert.Contains("releases/latest/download/GameVault-win-Setup.exe", invite);
+            // The names the release publishes (release.yml): the former GameVault-win-Setup.exe answered 404
+            foreach (string file in new[] { "SanctuaryVault-win-Setup.exe", "SanctuaryVault.AppImage", "SanctuaryVault-SteamDeck.desktop" })
+                Assert.Contains($"releases/latest/download/{file}\"", invite);
 
             var bad = await Client(null).PostAsJsonAsync("/auth/login", new { username = "admin", password = "wrong" });
             Assert.Equal(HttpStatusCode.Unauthorized, bad.StatusCode);

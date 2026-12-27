@@ -31,11 +31,26 @@ Get the [latest release](https://github.com/Aredi/gamevault-app/releases/latest)
 | Windows | `SanctuaryVault-win-Setup.exe` | Installer, updates itself |
 | Windows | `SanctuaryVault-win-Portable.zip` | No installation |
 | Linux | `SanctuaryVault.AppImage` | `chmod +x SanctuaryVault.AppImage`, updates itself |
-| Linux | `GameVault-linux-x64.tar.gz` | Portable |
+| Linux | `SanctuaryVault-linux-x64.tar.gz` | Portable |
+| Steam Deck | `SanctuaryVault-SteamDeck.desktop` | Installs everything in one double-click, see below |
 
 The Windows installer is not code-signed: if SmartScreen warns about it, choose *More info* → *Run anyway*.
 
 On Linux, Windows games need Wine, or [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) for Proton. Builds of GE-Proton and Wine can also be downloaded in *Settings → Linux*. Extraction uses 7-Zip (`sudo apt install 7zip`).
+
+### Steam Deck
+
+1. Switch to the Desktop Mode: Steam button → *Power* → *Switch to Desktop*.
+2. Download [`SanctuaryVault-SteamDeck.desktop`](https://github.com/Aredi/gamevault-app/releases/latest/download/SanctuaryVault-SteamDeck.desktop), then double-click it and choose *Execute* (or *Continue*). If Firefox saved it as `.desktop.download`, rename it first to remove `.download`.
+3. Back in the Gaming Mode, SanctuaryVault is in *Library* → *Non-Steam*. The right trackpad is the mouse, Steam + X opens the keyboard.
+
+Or, in Konsole:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Aredi/gamevault-app/avalonia/packaging/steamdeck/install.sh | bash
+```
+
+It installs the client (which then updates itself), 7-Zip and Proton (umu-launcher) in your home folder, and adds SanctuaryVault to Steam with its pictures. No administrator password is needed, and SteamOS updates leave it in place. Run it again to repair the installation.
 
 # GameVault Application
 
