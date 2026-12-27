@@ -1,3 +1,4 @@
+using GameVault.Core.Library;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -38,7 +39,7 @@ namespace GameVault.Core.CloudSaves
         /// <summary>
         /// The crack of the installed version plays as <paramref name="steamId"/>: steam_emu.ini's AccountId (CODEX,
         /// RUNE...; only where the file has that setting), gbe_fork's account_steamid, the original Goldberg's
-        /// force_steamid.txt. Returns the files changed ("/" separators); the crack kept by SanctuaryVault is not touched.
+        /// force_steamid.txt. Returns the files changed ("/" separators); a crack folder's kept copy follows its changed files.
         /// </summary>
         public static List<string> Force(string installation, ulong steamId)
         {
@@ -73,6 +74,8 @@ namespace GameVault.Core.CloudSaves
                 else if (Edit(Path.Combine(folder, "force_steamid.txt"), _ => steamId.ToString(), create: true))
                     changed.Add(settings + "force_steamid.txt");
             }
+            foreach (string file in changed)
+                CrackFolder.Follow(installation, file);
             return changed;
         }
 

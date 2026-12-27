@@ -183,6 +183,28 @@ namespace GameVault.Core.Tests
         }
 
         [Fact]
+        public void ThePlayersSteamAccount_WrittenInTheCrack_StillLetsTheOriginalsComeBack()
+        {
+            DawnOfWar4();
+            Put(Game, "DawnOfWar4.exe", "DawnOfWar4_Data/Plugins/x86_64/steam_api64.dll");
+            File.WriteAllText(Path.Combine(Disc, "RUNE/DawnOfWar4/DawnOfWar4_Data/Plugins/x86_64/steam_emu.ini"), "[Settings]\r\nAppId=1234\r\n#AccountId=0\r\n");
+            CrackFolder.Keep(Path.Combine(Disc, "RUNE"), Game);
+            CrackFolder.Apply(Game, CrackFolder.Plan(Game)!);
+
+            ulong player = GameVault.Core.CloudSaves.SteamIds.Base + 4242;
+            Assert.Contains("DawnOfWar4_Data/Plugins/x86_64/steam_emu.ini", GameVault.Core.CloudSaves.SteamIds.Force(Game, player));
+            Assert.Contains("AccountId=4242", Text("DawnOfWar4_Data/Plugins/x86_64/steam_emu.ini"));
+            Assert.Empty(CrackFolder.Missing(Game));
+            // Applied again (an update): the account stays; taken off: the game as it was, nothing of the crack left
+            Assert.True(CrackFolder.Reapply(Game));
+            Assert.Contains("AccountId=4242", Text("DawnOfWar4_Data/Plugins/x86_64/steam_emu.ini"));
+            CrackFolder.Restore(Game);
+            Assert.Equal("game:DawnOfWar4.exe", Text("DawnOfWar4.exe"));
+            Assert.Equal("game:DawnOfWar4_Data/Plugins/x86_64/steam_api64.dll", Text("DawnOfWar4_Data/Plugins/x86_64/steam_api64.dll"));
+            Assert.False(File.Exists(Path.Combine(Game, "DawnOfWar4_Data/Plugins/x86_64/steam_emu.ini")));
+        }
+
+        [Fact]
         public void TheGamesFolderInstalled_TakesTheCrackAsItIs()
         {
             DawnOfWar4();

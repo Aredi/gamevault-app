@@ -351,6 +351,24 @@ namespace GameVault.Core.Library
         }
 
         /// <summary>The applied crack's files that are gone, relative to the installation: in the game, or kept.</summary>
+        /// <summary>
+        /// A file of the crack in place was changed on purpose (the player's Steam account written in its settings): the
+        /// kept copy follows, so the file is still taken for the crack's when the original files are put back.
+        /// </summary>
+        public static void Follow(string installation, string target)
+        {
+            if (Read(installation) is not { Applied: true } ledger)
+                return;
+            string relative = target.Replace('\\', '/');
+            if (ledger.Files.FirstOrDefault(file => file.Target.Equals(relative, StringComparison.OrdinalIgnoreCase)) is not CrackFile crack)
+                return;
+            string placed = Path.Combine(installation, relative), copy = Path.Combine(Kept(installation), crack.Source);
+            if (!File.Exists(placed) || !File.Exists(copy))
+                return;
+            File.SetAttributes(copy, FileAttributes.Normal);
+            File.Copy(placed, copy, true);
+        }
+
         public static List<string> Missing(string installation)
         {
             CrackLedger? ledger = Read(installation);
