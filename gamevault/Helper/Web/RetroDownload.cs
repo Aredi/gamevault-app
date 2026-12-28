@@ -259,6 +259,7 @@ namespace gamevault.Helper
                 }
                 IsDone = true;
                 State = Loc.T("Ready to play");
+                RetroService.NotifyInstallChanged(Game);
                 Toast(Loc.T("Download Complete"));
                 if (PlayWhenDone)
                     await RetroPlay.PlayAsync(Game);
@@ -270,6 +271,7 @@ namespace gamevault.Helper
                 IsDone = true;
                 notice = WebExceptionHelper.TryGetServerMessage(ex);
                 State = ex.Message;
+                RetroService.NotifyInstallChanged(Game);
             }
             catch (Exception ex)
             {

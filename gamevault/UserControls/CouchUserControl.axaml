@@ -289,7 +289,7 @@
         <LayoutTransformControl x:Name="uiScale" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
             <Grid x:Name="uiStage" Height="1080" RowDefinitions="Auto,*,Auto">
                 <!-- The top: the player, the tabs, the time -->
-                <Grid Grid.Row="0" x:Name="uiTopBar" ColumnDefinitions="Auto,*,Auto" Margin="72,40,72,0" Height="64">
+                <Grid Grid.Row="0" x:Name="uiTopBar" ColumnDefinitions="Auto,*,Auto" RowDefinitions="64,Auto" Margin="72,40,72,0">
                     <Grid.Transitions>
                         <Transitions>
                             <DoubleTransition Property="Opacity" Duration="0:0:0.3" />
@@ -314,11 +314,13 @@
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+                    <!-- No wider than what the player and the time leave (a stack let the tabs run under the time); on a narrow screen,
+                         a line of their own (Fit) -->
+                    <Grid Grid.Column="1" x:Name="uiTabsBar" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,0">
                         <Border Classes="couchKey" VerticalAlignment="Center">
                             <TextBlock x:Name="uiTabLeftKey" Text="LB" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                        <ScrollViewer x:Name="uiTabsScroll" MaxWidth="1100" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                        <ScrollViewer Grid.Column="1" x:Name="uiTabsScroll" MaxWidth="1100" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
                             <ItemsControl x:Name="uiTabs">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -334,10 +336,10 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
-                        <Border Classes="couchKey" VerticalAlignment="Center">
+                        <Border Grid.Column="2" Classes="couchKey" VerticalAlignment="Center">
                             <TextBlock x:Name="uiTabRightKey" Text="RB" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                    </StackPanel>
+                    </Grid>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="20" VerticalAlignment="Center">
                         <!-- The chat's messages not read yet -->
                         <Border x:Name="uiUnreadPill" Background="{DynamicResource Brush.Accent}" CornerRadius="16" Padding="14,5" VerticalAlignment="Center" IsVisible="False">
@@ -872,7 +874,7 @@
                 <ItemsControl Grid.Row="2" x:Name="uiHints" Margin="72,0,72,30" HorizontalAlignment="Center">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" Spacing="34" />
+                            <WrapPanel ItemSpacing="34" LineSpacing="10" ItemsAlignment="Center" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>

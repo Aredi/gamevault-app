@@ -346,8 +346,13 @@ namespace gamevault.Helper
             {
                 game.Busy = false;
                 game.Refresh();
+                NotifyInstallChanged(game);
             }
         }
+
+        /// <summary>A retro game was installed or removed: the lists of the installed games follow.</summary>
+        internal static event Action<RetroGame>? InstallChanged;
+        internal static void NotifyInstallChanged(RetroGame game) => InstallChanged?.Invoke(game);
 
         /// <summary>
         /// The retro games in the library folders, from the description written beside each: the installed ones, or the

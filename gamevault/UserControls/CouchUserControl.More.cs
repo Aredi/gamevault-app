@@ -130,6 +130,8 @@ namespace gamevault.UserControls
             // The client's messages, whose bar the mode hides: shown in it while it is on the screen
             AttachedToVisualTree += (_, _) => MainWindowViewModel.Instance.PropertyChanged += ClientSaid;
             DetachedFromVisualTree += (_, _) => MainWindowViewModel.Instance.PropertyChanged -= ClientSaid;
+            AttachedToVisualTree += (_, _) => RetroService.InstallChanged += RetroInstallChanged;
+            DetachedFromVisualTree += (_, _) => RetroService.InstallChanged -= RetroInstallChanged;
             // A library game's color comes when its cover is read
             uiAccentProbe.PropertyChanged += (_, e) =>
             {
@@ -751,17 +753,60 @@ namespace gamevault.UserControls
         /// <summary>The selected game's logo is shown instead of its name.</summary>
         internal bool LogoShown => uiLogo.IsVisible;
 
-        internal async Task ShowLogoAsync(CouchItem? item, int generation)
+        /// <summary>The name is shown when the logo did not come by then, and stays: no logo in its place under the player's eyes.</summary>
+        internal static TimeSpan LogoWait = TimeSpan.FromSeconds(1.5);
+
+        /// <summary>
+        /// A game's logo, else its name. A logo already read shows at once; while it is asked for, neither: the name in
+        /// letters replaced by the logo a moment later looked like a fault.
+        /// </summary>
+        private async Task ShowNameAsync(CouchItem? item, Image logo, TextBlock name, Func<bool> isCurrent, TimeSpan delay)
         {
-            if (item == null || item.IsTile || !Settings.Logos)
+            void Shown(Avalonia.Media.Imaging.Bitmap? picture)
+            {
+                logo.Source = picture;
+                logo.IsVisible = picture != null;
+                name.IsVisible = picture == null;
+                name.Opacity = 1;
+            }
+            Avalonia.Media.Imaging.Bitmap? known = null;
+            if (item == null || item.IsTile || !Settings.Logos || GameLogoService.TryGet(item.Retro, item.Pc, out known))
+            {
+                Shown(known);
                 return;
-            Avalonia.Media.Imaging.Bitmap? logo = item.Retro != null ? await GameLogoService.OfAsync(item.Retro) : await GameLogoService.OfAsync(item.Pc!);
-            // Another game was selected while it came
-            if (logo == null || generation != backGeneration || !Settings.Logos)
+            }
+            Shown(null);
+            name.Opacity = 0;
+            try
+            {
+                // A held direction passes many games
+                await Task.Delay(delay);
+                if (!isCurrent())
+                    return;
+                Task<Avalonia.Media.Imaging.Bitmap?> asking = LogoOf(item);
+                await Task.WhenAny(asking, Task.Delay(LogoWait));
+                if (isCurrent())
+                    Shown(asking.IsCompletedSuccessfully && Settings.Logos ? asking.Result : null);
+            }
+            catch (Exception ex) { Log.Ignored(ex); }
+        }
+
+        private static Task<Avalonia.Media.Imaging.Bitmap?> LogoOf(CouchItem item) => item.Retro != null ? GameLogoService.OfAsync(item.Retro) : GameLogoService.OfAsync(item.Pc!);
+
+        /// <summary>The logos of the games around the selected one, the nearest first: there when they are selected.</summary>
+        private async Task PrepareLogosAsync(int generation)
+        {
+            if (!Settings.Logos || Navigator.Tab >= Tabs.Count)
                 return;
-            uiLogo.Source = logo;
-            uiLogo.IsVisible = true;
-            uiTitle.IsVisible = false;
+            List<CouchItem> items = Tabs[Navigator.Tab].Items;
+            int index = Navigator.Index;
+            try
+            {
+                for (int away = 1; away <= 8 && generation == backGeneration; away += 2)
+                    await Task.WhenAll(new[] { index + away, index - away, index + away + 1, index - away - 1 }
+                        .Where(i => i >= 0 && i < items.Count && !items[i].IsTile).Select(i => LogoOf(items[i])));
+            }
+            catch (Exception ex) { Log.Ignored(ex); }
         }
 
         // --- The color of the selected game ---

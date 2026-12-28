@@ -880,6 +880,80 @@ namespace GameVault.UiTests
         }
 
         [AvaloniaFact]
+        public async Task ManyTabs_NeverRunUnderTheTime_WhateverTheScreen()
+        {
+            var session = await TestSession.GetAsync();
+            var couch = new CouchUserControl();
+            var window = new Window { Width = 1920, Height = 1080, Content = couch };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                couch.Settings = new CouchSettings();
+                string[] consoles = { "Game Boy Advance", "GameCube", "Nintendo 64", "Nintendo DS", "Nintendo 3DS", "Nintendo Switch", "PlayStation", "PlayStation 2", "Super Nintendo", "Wii" };
+                couch.Show(Array.Empty<Game>(), consoles.Select((name, i) => new RetroGame { Id = 9400 + i, Name = "Game " + i, FileName = i + ".bin", Platform = new RetroPlatform { Slug = "p" + i, Name = name } }).ToList());
+                // A television, a laptop, a 4:3 screen, a folding phone opened, a phone
+                foreach ((int width, int height) in new[] { (1920, 1080), (1728, 1080), (1440, 1080), (1180, 1080), (2400, 1080) })
+                {
+                    window.Width = width;
+                    window.Height = height;
+                    Dispatcher.UIThread.RunJobs();
+                    Rect On(Control control) => new(control.TranslatePoint(default, window)!.Value, control.Bounds.Size);
+                    Rect tabs = On(couch.uiTabsBar), time = On(couch.uiClock), player = On(couch.uiPlayer);
+                    Assert.True(tabs.Width > 300, $"{width}: the tabs have {tabs.Width}");
+                    Assert.False(tabs.Intersects(time), $"{width}: the tabs {tabs} are on the time {time}");
+                    Assert.False(tabs.Intersects(player), $"{width}: the tabs {tabs} are on the player {player}");
+                    Assert.True(tabs.Left >= 0 && tabs.Right <= width);
+                    Assert.True(On(couch.uiHints).Left >= 0 && On(couch.uiHints).Right <= width, $"{width}: the hints {On(couch.uiHints)}");
+                    Capture(window, "tabs-" + width);
+                }
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public async Task ADownloadThatEnds_WhileAnotherTabIsShown_ComesInTheInstalledGames()
+        {
+            var session = await TestSession.GetAsync();
+            var nes = new RetroPlatform { Slug = "nes", Name = "NES" };
+            var gba = new RetroPlatform { Slug = "gba", Name = "Game Boy Advance" };
+            var kirby = new RetroGame { Id = 9501, Name = "Kirby", FileName = "Kirby.nes", Platform = nes };
+            var advance = new RetroGame { Id = 9502, Name = "Advance", FileName = "Advance.gba", Platform = gba };
+            string folder = RetroService.Folder(kirby, SettingsViewModel.Instance.RootDirectories![0].Uri);
+            var couch = new CouchUserControl();
+            var window = new Window { Width = 1920, Height = 1080, Content = couch };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                couch.Settings = new CouchSettings();
+                couch.Show(Array.Empty<Game>(), new List<RetroGame> { kirby, advance });
+                bool Listed() => couch.Tabs.FirstOrDefault(t => t.Name == Loc.T("Installed games"))?.Items.Any(i => i.Title == "Kirby") == true;
+                Assert.False(Listed());
+                couch.Navigator.Select(couch.Tabs.FindIndex(t => t.Name == gba.Name), 0);
+                // Its download ends while the other console is looked at
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "Kirby.nes"), "rom");
+                RetroService.NotifyInstallChanged(kirby);
+                Dispatcher.UIThread.RunJobs();
+                couch.Refresh();
+                Assert.True(Listed());
+                Assert.Equal("Advance", couch.Current!.Title);
+                // Removed: it goes too
+                await RetroService.DeleteAsync(kirby, folder);
+                Dispatcher.UIThread.RunJobs();
+                couch.Refresh();
+                Assert.False(Listed());
+            }
+            finally
+            {
+                window.Close();
+                if (Directory.Exists(folder))
+                    Directory.Delete(folder, true);
+            }
+        }
+
+        [AvaloniaFact]
         public async Task TheSelectedGame_ShowsItsLogo_InsteadOfItsName_WhenTheServerHasOne()
         {
             var session = await TestSession.GetAsync();
@@ -906,20 +980,24 @@ namespace GameVault.UiTests
                 // No logo for this game: its name
                 Assert.Equal("Cinder Vale", couch.HeroTitle);
                 Assert.True(couch.uiTitle.IsVisible && !couch.LogoShown);
-                // The next one has a logo: it takes the place of the name, a moment after the game is selected
+                // The next one has a logo: its name in letters is never seen before it
                 couch.Handle(CouchCommand.Right);
-                Assert.True(couch.uiTitle.IsVisible && !couch.LogoShown);
+                Assert.True(couch.LogoShown || couch.uiTitle.Opacity == 0);
                 await TestSession.WaitUntil(() => couch.LogoShown, TimeSpan.FromSeconds(10), "the game's logo");
                 Assert.Equal("Hollow Tides", couch.HeroTitle);
                 Assert.False(couch.uiTitle.IsVisible);
                 Assert.Contains($"GET /logos/pc/{games[2].ID}", session.Server.Requests);
                 Capture(window, "8-logo");
-                // Back on the game without one: its name again, at once
+                // Known now: there at once, on the game's screen too
+                couch.Handle(CouchCommand.Accept);
+                Assert.True(couch.uiDetailLogo.IsVisible && !couch.uiDetailTitle.IsVisible);
+                couch.Handle(CouchCommand.Back);
+                // Back on the game without one: its name again
                 couch.Handle(CouchCommand.Left);
                 Assert.True(couch.uiTitle.IsVisible && !couch.LogoShown);
                 DateTime waited = DateTime.UtcNow.AddMilliseconds(600);
                 await TestSession.WaitUntil(() => DateTime.UtcNow > waited, TimeSpan.FromSeconds(5), "a moment");
-                Assert.True(couch.uiTitle.IsVisible && !couch.LogoShown);
+                Assert.True(couch.uiTitle.IsVisible && couch.uiTitle.Opacity == 1 && !couch.LogoShown);
                 // Asked once by game: the second time the logo is there without the server
                 int asked = session.Server.Requests.Count(r => r.Contains("/logos/pc/"));
                 couch.Handle(CouchCommand.Right);

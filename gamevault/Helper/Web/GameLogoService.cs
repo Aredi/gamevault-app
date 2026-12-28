@@ -37,6 +37,15 @@ namespace gamevault.Helper
 
         public static Task<Bitmap?> OfAsync(RetroGame game) => DecodeAsync(asked.GetOrAdd($"retro-{game.Id}", key => ReadAsync(key, $"/retro/games/{game.Id}/logo")));
 
+        /// <summary>The answer when it is known already: the logo in memory, or null for a game without one. False: ask for it.</summary>
+        public static bool TryGet(RetroGame? retro, Game? pc, out Bitmap? logo)
+        {
+            logo = null;
+            if (!asked.TryGetValue(retro != null ? $"retro-{retro.Id}" : $"pc-{pc!.ID}", out Task<string?>? asking) || !asking.IsCompletedSuccessfully)
+                return false;
+            return asking.Result is not string file || (logo = DecodedImages.TryGet(file, DecodeWidth)) != null;
+        }
+
         /// <summary>A retro game's large picture for the background (ScreenScraper's fanart, SteamGridDB's hero), the screen's width.</summary>
         public static Task<Bitmap?> HeroOfAsync(RetroGame game) => DecodeAsync(asked.GetOrAdd($"hero-retro-{game.Id}", key => ReadAsync(key, $"/retro/games/{game.Id}/hero")), 1920);
 

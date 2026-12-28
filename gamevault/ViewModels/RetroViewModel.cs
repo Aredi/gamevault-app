@@ -20,6 +20,12 @@ namespace gamevault.ViewModels
             collections = new() { Loc.T("All collections") };
             recent = RetroLibrary.Recent(12);
             SetAccent(null);
+            // "Installed only" follows a download that ends, a game removed
+            RetroService.InstallChanged += _ => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (OnlyInstalled)
+                    ApplyFilter();
+            });
             // Times and favorites come from the service after the list: the cards follow
             RetroLibrary.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {

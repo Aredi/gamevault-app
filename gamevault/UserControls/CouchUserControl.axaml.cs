@@ -277,6 +277,9 @@ namespace gamevault.UserControls
             IsVisible = false;
         }
 
+        /// <summary>Narrower than this for 1080 high, the tabs have a line of their own.</summary>
+        private const double NarrowStage = 1600;
+
         /// <summary>Everything is laid out 1080 high, then scaled to the screen.</summary>
         private void Fit()
         {
@@ -285,6 +288,12 @@ namespace gamevault.UserControls
             double scale = Bounds.Height / 1080;
             uiScale.LayoutTransform = new ScaleTransform(scale, scale);
             uiStage.Width = Bounds.Width / scale;
+            // A 4:3 screen, a folding phone opened: no room for the tabs between the player and the time, they go under them
+            bool narrow = uiStage.Width < NarrowStage;
+            Grid.SetRow(uiTabsBar, narrow ? 1 : 0);
+            Grid.SetColumn(uiTabsBar, narrow ? 0 : 1);
+            Grid.SetColumnSpan(uiTabsBar, narrow ? 3 : 1);
+            uiTabsBar.Margin = narrow ? new Thickness(0, 14, 0, 0) : new Thickness(24, 0);
             int columns = Math.Max(1, (int)((uiStage.Width - 2 * Side + GridColumnGap) / (CardWidth + GridColumnGap)));
             var grid = (UniformGridLayout)uiGridItems.Layout!;
             if (columns != Navigator.Columns || grid.MaximumRowsOrColumns != columns)
@@ -958,16 +967,15 @@ namespace gamevault.UserControls
             uiStatsCard.IsVisible = Stats.Count > 0 && Settings.ShowStats && Settings.InfoStyle == "panel";
             uiStatsLine.ItemsSource = Stats;
             uiStatsLine.IsVisible = Stats.Count > 0 && Settings.ShowStats && Settings.InfoStyle == "compact";
-            uiLogo.IsVisible = false;
-            uiTitle.IsVisible = true;
             QueueTheme(item);
             int generation = ++backGeneration;
+            _ = ShowNameAsync(item, uiLogo, uiTitle, () => generation == backGeneration, TimeSpan.FromMilliseconds(220));
             DispatcherTimer.RunOnce(() =>
             {
                 if (generation != backGeneration)
                     return;
                 ShowBack(item);
-                _ = ShowLogoAsync(item, generation);
+                _ = PrepareLogosAsync(generation);
             }, TimeSpan.FromMilliseconds(220));
         }
 
@@ -1143,8 +1151,6 @@ namespace gamevault.UserControls
                 HideShots();
             detailsItem = item;
             ShownAchievements = Array.Empty<GameVault.Core.Retro.RommProgress.Achievement>();
-            uiDetailLogo.IsVisible = false;
-            uiDetailTitle.IsVisible = true;
             uiDetailEyebrow.Text = (item.Retro?.Platform.Name ?? Loc.T("Library")).ToUpper(CultureInfo.CurrentCulture);
             uiDetailTitle.Text = item.Title;
             ShowFacts(item);
@@ -1157,29 +1163,12 @@ namespace gamevault.UserControls
             shot = -1;
             refreshes = 0;
             int generation = ++detailGeneration;
-            _ = ShowDetailLogoAsync(item, generation);
+            _ = ShowNameAsync(item, uiDetailLogo, uiDetailTitle, () => generation == detailGeneration, TimeSpan.Zero);
             if (item.Retro is RetroGame retro && RommAccount.IsLinked)
                 _ = ShowAchievementsAsync(item, retro, generation);
             if (item.Pc != null)
                 _ = ShowFriendsAsync(item, generation);
             QueueTrailer(item);
-        }
-
-        /// <summary>The game's logo instead of its name, as on the list (asked once, kept).</summary>
-        private async Task ShowDetailLogoAsync(CouchItem item, int generation)
-        {
-            if (item.IsTile || !Settings.Logos)
-                return;
-            try
-            {
-                Avalonia.Media.Imaging.Bitmap? logo = item.Retro != null ? await GameLogoService.OfAsync(item.Retro) : await GameLogoService.OfAsync(item.Pc!);
-                if (logo == null || generation != detailGeneration)
-                    return;
-                uiDetailLogo.Source = logo;
-                uiDetailLogo.IsVisible = true;
-                uiDetailTitle.IsVisible = false;
-            }
-            catch (Exception ex) { Log.Ignored(ex); }
         }
 
         /// <summary>A retro game's achievements earned, among its numbers, once RomM answered.</summary>
@@ -1310,6 +1299,10 @@ namespace gamevault.UserControls
 
         private void ShowClock() => uiClock.Text = DateTime.Now.ToString("t", CultureInfo.CurrentCulture);
 
+        /// <summary>The retro games installed or removed since the last look (their RomM numbers).</summary>
+        private readonly HashSet<int> installsChanged = new();
+        private void RetroInstallChanged(RetroGame game) => Dispatcher.UIThread.Post(() => installsChanged.Add(game.Id));
+
         /// <summary>Twice a second: the time, a game installed or removed meanwhile, a retro game's progress.</summary>
         internal void Refresh()
         {
@@ -1317,7 +1310,12 @@ namespace gamevault.UserControls
             HashSet<int>? installed = null;
             RefreshMore();
             bool changed = false;
-            foreach (CouchItem item in Navigator.Tab < Tabs.Count ? Tabs[Navigator.Tab].Items : new())
+            // The tab shown, and what was installed or removed from elsewhere: a download goes on while another tab is looked at.
+            // (Not every retro game: each is looked for on the disk.)
+            var toCheck = (Navigator.Tab < Tabs.Count ? Tabs[Navigator.Tab].Items : new())
+                .Concat(all.Where(i => i.Pc != null || installsChanged.Contains(i.Retro!.Id))).Distinct().ToList();
+            installsChanged.Clear();
+            foreach (CouchItem item in toCheck)
             {
                 if (item.IsTile)
                     continue;

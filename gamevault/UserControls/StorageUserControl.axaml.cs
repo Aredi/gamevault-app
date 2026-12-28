@@ -152,7 +152,11 @@ namespace gamevault.UserControls
         {
             foreach (var game in Chosen)
             {
-                try { await Task.Run(() => Directory.Delete(game.Usage.Directory, true)); }
+                try
+                {
+                    await Task.Run(() => Directory.Delete(game.Usage.Directory, true));
+                    RetroService.NotifyInstallChanged(game.Retro!);
+                }
                 catch (Exception ex) { MainWindowViewModel.Instance.AppBarText = WebExceptionHelper.TryGetServerMessage(ex); }
             }
             selected.Clear();
@@ -194,7 +198,10 @@ namespace gamevault.UserControls
                     if (row.IsEmulator)
                         await RetroArchManager.UninstallAsync();
                     else
+                    {
                         Directory.Delete(row.Usage.Directory, true);
+                        RetroService.NotifyInstallChanged(row.Retro!);
+                    }
                 }
                 catch (Exception ex) { MainWindowViewModel.Instance.AppBarText = WebExceptionHelper.TryGetServerMessage(ex); }
                 await LoadAsync();
