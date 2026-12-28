@@ -105,13 +105,15 @@ namespace gamevault.Helper.Integrations
                 ServerSave? serverSave = romm != null ? RommPcSaves.AsServerSave(romm, installationId) : await GetServerSave(gameId);
                 string ludusaviTitle = "";
                 DateTime? localChange = null;
+                bool known = true;
                 if (serverSave != null && !serverSave.InstallationId.Equals(installationId, StringComparison.OrdinalIgnoreCase))
                 {
                     ludusaviTitle = await LudusaviTitleOf(gameId);
-                    localChange = await LocalSaveLastChange(ludusaviTitle, installationDir);
-                    if (!force && SaveSync.BeforePlaying(serverSave, installationId, ReadLastSync(installationDir), localChange) == SaveSyncAction.Conflict)
+                    (known, localChange) = await LocalSaveState(ludusaviTitle, installationDir);
+                    // Saves Ludusavi could not look at may be newer than the cloud one: they are not replaced without asking
+                    if (!force && (!known || SaveSync.BeforePlaying(serverSave, installationId, ReadLastSync(installationDir), localChange) == SaveSyncAction.Conflict))
                     {
-                        string choice = await AskConflict(gameId, serverSave, localChange!.Value);
+                        string choice = await AskConflict(gameId, serverSave, known ? localChange : null);
                         if (choice == CloudSaveStatus.Cancelled)
                             return CloudSaveStatus.Cancelled;
                         if (choice == CloudSaveStatus.KeptLocal)
@@ -132,7 +134,7 @@ namespace gamevault.Helper.Integrations
                         ludusaviTitle = await LudusaviTitleOf(gameId);
                         localChange = await LocalSaveLastChange(ludusaviTitle, installationDir);
                     }
-                    if (localChange != null)
+                    if (localChange != null || !known)
                         await KeepLocalCopy(gameId, ludusaviTitle, installationDir);
                     await RestoreArchiveAsync(archive => RommPcSaves.DownloadAsync(romm.Id, archive), installationDir, serverSave?.UploadedAt);
                     return CloudSaveStatus.RestoreSuccess;
@@ -150,7 +152,8 @@ namespace gamevault.Helper.Integrations
                             localChange = await LocalSaveLastChange(ludusaviTitle, installationDir);
                         }
                         // Whatever happens, the save that is replaced can be taken back
-                        if (localChange != null)
+                        // Not seen by Ludusavi: kept all the same, they may be there
+                        if (localChange != null || !known)
                             await KeepLocalCopy(gameId, ludusaviTitle, installationDir);
                         await RestoreArchiveAsync(async archive =>
                         {
@@ -309,11 +312,11 @@ namespace gamevault.Helper.Integrations
         }
 
         /// <summary>When the save files of the game on this computer last changed (Ludusavi knows where they are).</summary>
-        private async Task<DateTime?> GetLocalSaveLastChange(string ludusaviTitle, string installationDir) =>
-            SaveSync.LastChange(await LocalSaveFiles(ludusaviTitle, installationDir));
+        private async Task<(bool Known, DateTime? Change)> GetLocalSaveLastChange(string ludusaviTitle, string installationDir) =>
+            await LocalSaveFiles(ludusaviTitle, installationDir) is List<string> files ? (true, SaveSync.LastChange(files)) : (false, null);
 
-        /// <summary>The save files of the game on this computer, as Ludusavi finds them; none when it could not tell.</summary>
-        private async Task<List<string>> LocalSaveFiles(string ludusaviTitle, string installationDir)
+        /// <summary>The save files of the game on this computer, as Ludusavi finds them; null when it could not tell (they may exist all the same).</summary>
+        private async Task<List<string>?> LocalSaveFiles(string ludusaviTitle, string installationDir)
         {
             try
             {
@@ -327,13 +330,13 @@ namespace gamevault.Helper.Integrations
                     Task<string> errors = process.StandardError.ReadToEndAsync();
                     await process.WaitForExitAsync();
                     await errors;
-                    return SaveSync.SaveFilesFromLudusaviPreview(await output);
+                    return process.ExitCode != 0 ? null : SaveSync.SaveFilesFromLudusaviPreview(await output);
                 });
             }
             catch (Exception ex)
             {
                 Log.Ignored(ex);
-                return new List<string>();
+                return null;
             }
         }
 
@@ -364,10 +367,12 @@ namespace gamevault.Helper.Integrations
         private static string GameTitle(int gameId) => InstallViewModel.Instance.InstalledGames.FirstOrDefault(g => g.Key?.ID == gameId).Key?.Title ?? "this game";
 
         /// <summary>Both this computer and another one changed the save: the user decides which one wins.</summary>
-        private static async Task<string> AskConflict(int gameId, ServerSave server, DateTime localChange)
+        /// <param name="localChange">Null: Ludusavi could not look at this computer's saves.</param>
+        private static async Task<string> AskConflict(int gameId, ServerSave server, DateTime? localChange)
         {
+            object local = localChange is DateTime change ? change.ToLocalTime() : Loc.T("unknown");
             MessageDialogResult result = await Ask(
-                Loc.F("The saves of '{0}' differ.\n\nCloud save (from another computer): {1:g}\nSave on this computer: {2:g}\n\nThe save that is replaced is kept in the save history.", GameTitle(gameId), server.UploadedAt.ToLocalTime(), localChange.ToLocalTime()),
+                Loc.F("The saves of '{0}' differ.\n\nCloud save (from another computer): {1:g}\nSave on this computer: {2:g}\n\nThe save that is replaced is kept in the save history.", GameTitle(gameId), server.UploadedAt.ToLocalTime(), local),
                 Loc.T("Cloud save conflict"), MessageDialogStyle.AffirmativeAndNegativeAndSingleAuxiliary,
                 new MetroDialogSettings { AffirmativeButtonText = Loc.T("Use the cloud save"), FirstAuxiliaryButtonText = Loc.T("Keep this computer's save"), NegativeButtonText = Loc.T("Don't start") });
             return result switch
@@ -677,7 +682,7 @@ namespace gamevault.Helper.Integrations
                 // Only a game with a crack: Ludusavi is asked where its saves are
                 bool cracked = await Task.Run(() => SteamEmulatorSaves.Detect(installationDir) != null);
                 string title = cracked ? await LudusaviTitleOf(gameId) : "";
-                List<string> files = title == "" ? new List<string>() : await LocalSaveFiles(title, installationDir);
+                List<string> files = title == "" ? new List<string>() : await LocalSaveFiles(title, installationDir) ?? new List<string>();
                 string? told = null;
                 var accounts = new HashSet<string>(StringComparer.Ordinal);
                 if (files.Count > 0)
@@ -735,7 +740,7 @@ namespace gamevault.Helper.Integrations
                 }
                 if (snapshot.LudusaviTitle == "")
                     return;
-                List<string> files = await LocalSaveFiles(snapshot.LudusaviTitle, snapshot.InstallationDir);
+                List<string> files = await LocalSaveFiles(snapshot.LudusaviTitle, snapshot.InstallationDir) ?? new List<string>();
                 var account = await Task.Run(() => SteamIds.StartedOver(snapshot.AccountFolders, files));
                 if (account is (SteamIdFolder fresh, SteamIdFolder older) && await AskTakeBack(Loc.F("'{0}' started a new save under another Steam account. Your save of {1:g} was not taken.\n\nTake it back? The new save is kept in the save history.",
                     GameTitle(gameId), older.LastChange.ToLocalTime())))
@@ -788,17 +793,20 @@ namespace gamevault.Helper.Integrations
             Directory.GetFiles(folder, "mapping.yaml", SearchOption.AllDirectories).Length > 0 || SteamEmulatorSaves.IsIn(folder);
 
         /// <summary>When the game's saves on this computer last changed: those Ludusavi knows, and the crack's emulator's.</summary>
-        private async Task<DateTime?> LocalSaveLastChange(string ludusaviTitle, string installationDir)
+        /// <summary>When this computer's saves last changed; Known false when Ludusavi could not look at them.</summary>
+        private async Task<(bool Known, DateTime? Change)> LocalSaveState(string ludusaviTitle, string installationDir)
         {
-            DateTime? ludusavi = ludusaviTitle == "" ? null : await GetLocalSaveLastChange(ludusaviTitle, installationDir);
+            var (known, ludusavi) = ludusaviTitle == "" ? (true, (DateTime?)null) : await GetLocalSaveLastChange(ludusaviTitle, installationDir);
             DateTime? emulator = null;
             if (WindowsFoldersOf(installationDir) is WindowsFolders folders)
             {
                 try { emulator = await Task.Run(() => SteamEmulatorSaves.SavesOf(installationDir, folders)?.LastChange); }
                 catch (Exception ex) { Log.Ignored(ex); }
             }
-            return ludusavi == null ? emulator : emulator == null || ludusavi > emulator ? ludusavi : emulator;
+            return (known, ludusavi == null ? emulator : emulator == null || ludusavi > emulator ? ludusavi : emulator);
         }
+
+        private async Task<DateTime?> LocalSaveLastChange(string ludusaviTitle, string installationDir) => (await LocalSaveState(ludusaviTitle, installationDir)).Change;
         #endregion
 
         private void PrepareConfigFile(string installationPath, string yamlPath)

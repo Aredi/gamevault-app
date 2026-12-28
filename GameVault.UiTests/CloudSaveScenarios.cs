@@ -9,15 +9,29 @@ using gamevault.ViewModels;
 namespace GameVault.UiTests
 {
     /// <summary>The same game is played on two computers: their saves must not overwrite each other silently.</summary>
-    public class CloudSaveScenarios
+    public class CloudSaveScenarios : IDisposable
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(90);
+        /// <summary>The setting as it was before the test turned cloud saves on: the other test classes find it so.</summary>
+        private bool? cloudSavesBefore;
+
+        public void Dispose()
+        {
+            if (cloudSavesBefore is not bool before)
+                return;
+            // Its change is shown by the settings page: on the window's thread
+            if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+                SettingsViewModel.Instance.CloudSaves = before;
+            else
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => SettingsViewModel.Instance.CloudSaves = before);
+        }
         private const string OtherComputer = "0b6c7f6e-5f0a-4c55-9a62-6d1f2b8e0001";
 
-        private static async Task<(TestSession Session, Game Game, string Started)> InstalledGameWithLocalSave(int id, string title, string localSave)
+        private async Task<(TestSession Session, Game Game, string Started)> InstalledGameWithLocalSave(int id, string title, string localSave)
         {
             var session = await TestSession.GetAsync();
             FakeLudusavi.Install();
+            cloudSavesBefore ??= SettingsViewModel.Instance.CloudSaves;
             SettingsViewModel.Instance.CloudSaves = true;
             Game game = session.Server.AddGame(id, title, GameType.LINUX_PORTABLE, TestSession.LinuxGameArchive(1000), $"{title} (L_P).tar.gz");
             await MainWindowViewModel.Instance.Downloads.TryStartDownload(game);
@@ -51,7 +65,7 @@ namespace GameVault.UiTests
 
             Task play = InstallUserControl.PlayGame(game.ID);
             await Choose(session, "Keep this computer's save");
-            await play;
+            await play.WaitAsync(Timeout);
 
             await TestSession.WaitUntil(() => File.Exists(started), Timeout, "the game to start");
             Assert.Equal("this computer: level 9", File.ReadAllText(FakeLudusavi.SaveFile("Saved Game A")));
@@ -69,7 +83,7 @@ namespace GameVault.UiTests
 
             Task play = InstallUserControl.PlayGame(game.ID);
             await Choose(session, "Use the cloud save");
-            await play;
+            await play.WaitAsync(Timeout);
 
             await TestSession.WaitUntil(() => File.Exists(started), Timeout, "the game to start");
             Assert.Equal("other computer: level 12", File.ReadAllText(FakeLudusavi.SaveFile("Saved Game B")));
@@ -88,7 +102,7 @@ namespace GameVault.UiTests
             File.SetLastWriteTimeUtc(FakeLudusavi.SaveFile("Saved Game C"), DateTime.UtcNow.AddDays(-2));
             ServerSaveFromOtherComputer(session, game.ID, "Saved Game C", "newer save from the other computer", DateTime.UtcNow.AddHours(-1));
 
-            await InstallUserControl.PlayGame(game.ID);
+            await InstallUserControl.PlayGame(game.ID).WaitAsync(Timeout);
 
             await TestSession.WaitUntil(() => File.Exists(started), Timeout, "the game to start");
             Assert.Null(DialogButton(session, "Use the cloud save"));
@@ -133,16 +147,49 @@ namespace GameVault.UiTests
         }
 
         [AvaloniaFact]
+        public async Task LudusaviCanNotLookAtTheLocalSave_TheCloudSaveIsNotRestoredWithoutAsking()
+        {
+            if (!OperatingSystem.IsLinux())
+                return;
+            var (session, game, _) = await InstalledGameWithLocalSave(419, "Saved Game S", "this computer: maybe newer");
+            File.SetLastWriteTimeUtc(FakeLudusavi.SaveFile("Saved Game S"), DateTime.UtcNow.AddDays(-2));
+            ServerSaveFromOtherComputer(session, game.ID, "Saved Game S", "other computer", DateTime.UtcNow.AddHours(-1));
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(FakeLudusavi.SaveFile("Saved Game S"))!, "preview-fails"), "");
+
+            Task<string> restore = gamevault.Helper.Integrations.SaveGameHelper.Instance.RestoreBackup(game.ID, session.InstallFolder(game));
+            await Choose(session, "Don't start");
+
+            Assert.Equal(gamevault.Helper.Integrations.CloudSaveStatus.Cancelled, await restore.WaitAsync(Timeout));
+            Assert.Equal("this computer: maybe newer", File.ReadAllText(FakeLudusavi.SaveFile("Saved Game S")));
+        }
+
+        [AvaloniaFact]
+        public async Task TheLocalSaveCanNotBeCopied_ItIsNotReplaced()
+        {
+            if (!OperatingSystem.IsLinux())
+                return;
+            var (session, game, _) = await InstalledGameWithLocalSave(420, "Saved Game T", "old local save");
+            File.SetLastWriteTimeUtc(FakeLudusavi.SaveFile("Saved Game T"), DateTime.UtcNow.AddDays(-2));
+            ServerSaveFromOtherComputer(session, game.ID, "Saved Game T", "newer save from the other computer", DateTime.UtcNow.AddHours(-1));
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(FakeLudusavi.SaveFile("Saved Game T"))!, "backup-fails"), "");
+
+            Assert.Equal(gamevault.Helper.Integrations.CloudSaveStatus.RestoreFailed, await gamevault.Helper.Integrations.SaveGameHelper.Instance.RestoreBackup(game.ID, session.InstallFolder(game)));
+            Assert.Equal("old local save", File.ReadAllText(FakeLudusavi.SaveFile("Saved Game T")));
+        }
+
+        [AvaloniaFact]
         public async Task OpeningAGamePage_DuringABackup_DoesNotChangeTheConfigurationOfTheBackup()
         {
             if (!OperatingSystem.IsLinux())
                 return;
             var (session, game, _) = await InstalledGameWithLocalSave(406, "Saved Game F", "this computer");
             string folder = Path.GetDirectoryName(FakeLudusavi.SaveFile("Saved Game F"))!;
+            File.Delete(Path.Combine(folder, "backup-started"));
             File.WriteAllText(Path.Combine(folder, "backup-slow"), "");
 
             Task<string> upload = gamevault.Helper.Integrations.SaveGameHelper.Instance.BackupSaveGame(game.ID, force: true);
-            await Task.Delay(300);
+            // The backup runs (with its configuration) when the page opens
+            await TestSession.WaitUntil(() => File.Exists(Path.Combine(folder, "backup-started")), Timeout, "the backup to start");
             // A game page opens: it searches the game in Ludusavi, with the configuration of no installation
             await gamevault.Helper.Integrations.SaveGameHelper.Instance.SearchForLudusaviGameTitle("Other Game");
 

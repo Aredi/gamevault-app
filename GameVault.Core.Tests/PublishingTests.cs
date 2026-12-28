@@ -32,6 +32,10 @@ namespace GameVault.Core.Tests
             Assert.Equal("Celeste (L_P).zip", GameFileName.Build("Celeste", null, PublishedGameType.LinuxPortable, null, false));
             Assert.Equal("Death on the Nile [Remake] Part 2 (W_P).zip", GameFileName.Build("Death on the Nile (Remake): Part 2?", "", PublishedGameType.WindowsPortable, 1800, false));
             Assert.Throws<ArgumentException>(() => GameFileName.Build("???", null, PublishedGameType.WindowsPortable, null, false));
+            // What the service refuses ("%", ".."), in the title and the version
+            Assert.Equal("100 Orange Juice (W_P).zip", GameFileName.Build("100% Orange Juice", null, PublishedGameType.WindowsPortable, null, false));
+            Assert.Equal("Oh.Sir! (v1.02) (W_P).zip", GameFileName.Build("Oh...Sir!", "1.0/2", PublishedGameType.WindowsPortable, null, false));
+            Assert.Equal("hackG.U. Last Recode (W_P).zip", GameFileName.Build(".hack//G.U. Last Recode", null, PublishedGameType.WindowsPortable, null, false));
         }
 
         [Fact]

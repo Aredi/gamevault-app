@@ -28,6 +28,8 @@ namespace GameVault.UiTests
                   backup)
                     if [ "$1" = "--preview" ]; then
                       title="$3"
+                      # A test can make Ludusavi unable to look at the local saves
+                      [ -e "$saves/$title/preview-fails" ] && exit 1
                       # A test can list more save files (in a folder named by a Steam account...)
                       extra=""
                       if [ -f "$saves/$title/preview-files" ]; then
@@ -37,8 +39,11 @@ namespace GameVault.UiTests
                     else
                       # backup --force --format zip --path DIR TITLE
                       target="$5"; title="$6"
+                      # A test can make the copy fail, like a full disk
+                      [ -e "$saves/$title/backup-fails" ] && exit 1
                       # A test can slow the backup down and see which configuration it used
                       if [ -e "$saves/$title/backup-slow" ]; then
+                        touch "$saves/$title/backup-started"
                         sleep 1
                         cp "$config/config.yaml" "$saves/$title/used-config.yaml"
                       fi

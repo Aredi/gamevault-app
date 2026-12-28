@@ -47,7 +47,8 @@ namespace GameVault.Core.Publishing
 
         /// <summary>
         /// "Title (v1.2) (EA) (W_P) (2020).zip" as the server expects it. Parentheses in the title would be read as
-        /// tags, so they become brackets; characters not allowed in file names are removed.
+        /// tags, so they become brackets; characters not allowed in file names are removed, and so are the ones the
+        /// service refuses ("%", "..": "100% Orange Juice", "Oh...Sir!"), in the title and the version alike.
         /// </summary>
         public static string Build(string title, string? version, PublishedGameType type, int? year, bool earlyAccess, string extension = ".zip")
         {
@@ -69,9 +70,12 @@ namespace GameVault.Core.Publishing
         internal static string Clean(string text)
         {
             string clean = text.Replace('(', '[').Replace(')', ']');
-            foreach (char c in Path.GetInvalidFileNameChars().Concat(new[] { '<', '>', ':', '"', '/', '\\', '|', '?', '*' }).Distinct())
+            // "%" and runs of dots too: the service refuses them in a file name ("100% Orange Juice", "Oh...Sir!")
+            foreach (char c in Path.GetInvalidFileNameChars().Concat(new[] { '<', '>', ':', '"', '/', '\\', '|', '?', '*', '%' }).Distinct())
                 clean = clean.Replace(c.ToString(), "");
-            return Regex.Replace(clean, @"\s+", " ").Trim();
+            clean = Regex.Replace(clean, @"\.{2,}", ".");
+            // Nor may a name start with a dot (".hack//G.U.")
+            return Regex.Replace(clean, @"\s+", " ").Trim().TrimStart('.', ' ');
         }
 
         /// <summary>

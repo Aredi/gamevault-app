@@ -2387,5 +2387,6 @@
   "The game has its original files.": "Le jeu a ses fichiers d'origine.",
   "The {0} crack is applied": "Le correctif {0} est appliqué",
   "The original files of '{0}' are back": "Les fichiers d'origine de '{0}' sont remis",
-  "The crack of '{0}' was taken away by your antivirus: allow the games' folder, or download the game again": "Votre antivirus a retiré le correctif de '{0}' : autorisez le dossier des jeux, ou téléchargez le jeu à nouveau"
+  "The crack of '{0}' was taken away by your antivirus: allow the games' folder, or download the game again": "Votre antivirus a retiré le correctif de '{0}' : autorisez le dossier des jeux, ou téléchargez le jeu à nouveau",
+  "unknown": "inconnue"
 }
