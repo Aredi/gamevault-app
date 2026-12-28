@@ -80,6 +80,8 @@ namespace gamevault.UserControls
             playingSeen = false;
             playingChecks = 0;
             StopTrailer();
+            // "Install and play" may end while its trailer is watched
+            CloseFullTrailer();
             string hint = item.Retro != null && item.Retro.Status is { Length: > 0 } status ? status : Loc.T("In game");
             if (Settings.Splash)
                 ShowCurtain(Curtain.Splash, item, item.Title, hint);

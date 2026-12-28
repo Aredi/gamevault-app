@@ -1333,6 +1333,12 @@ namespace GameVault.UiTests
                     Assert.Null(MainWindowViewModel.Instance.Popup);
                     couch.Handle(CouchCommand.Accept);
                     Assert.False(couch.FullTrailerShown);
+                    // A game that starts meanwhile ("Install and play" over) takes its place
+                    await watch.Run();
+                    Assert.True(couch.FullTrailerShown);
+                    couch.GameStarted(couch.Current!);
+                    Assert.False(couch.FullTrailerShown);
+                    couch.GameClosed(bringBack: false);
                 }
                 Assert.True(couch.uiDetails.IsVisible);
 
