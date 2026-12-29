@@ -855,6 +855,14 @@ namespace GameVault.UiTests
                 couch.Handle(CouchCommand.Back);
                 Assert.Equal((1, 1), (resumed, quit));
                 Assert.Null(couch.Overlay);
+                // Over another program (a browser): no line to quit it, SanctuaryVault comes after the way back
+                int stayed = 0;
+                couch.OpenOverlay("Chrome", () => resumed++, null, () => stayed++);
+                couch.Handle(CouchCommand.Down);
+                couch.Handle(CouchCommand.Down);
+                Assert.Equal(1, couch.Overlay!.Selected);
+                couch.Handle(CouchCommand.Accept);
+                Assert.Equal((1, 1, 1), (resumed, quit, stayed));
 
                 // The mouse with the right stick: nothing near its rest, fast at its end, what is under a pixel kept
                 (double X, double Y) rest = default;
@@ -909,6 +917,26 @@ namespace GameVault.UiTests
                 }
             }
             finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public async Task OnlyAGamesProgram_CanBeQuitFromTheMenuOverIt()
+        {
+            var session = await TestSession.GetAsync();
+            string folder = Path.Combine(session.LibraryRoot, "couch-quit");
+            var installed = new KeyValuePair<Game, string>(new Game { ID = 98500, Title = "Quit Me" }, folder);
+            Assert.False(CouchUserControl.IsGameProgram(Path.Combine(folder, "bin", "game.exe")));
+            InstallViewModel.Instance.InstalledGames.Add(installed);
+            try
+            {
+                Assert.True(CouchUserControl.IsGameProgram(Path.Combine(folder, "bin", "game.exe")));
+                Assert.True(CouchUserControl.IsGameProgram(Path.Combine(gamevault.Helper.Platform.PlatformInfo.LocalDataDirectory, "retroarch", "retroarch.exe")));
+                // A browser, a folder whose name only starts the same, a program whose path can not be read
+                Assert.False(CouchUserControl.IsGameProgram(Path.Combine(Path.GetTempPath(), "Google", "Chrome", "chrome.exe")));
+                Assert.False(CouchUserControl.IsGameProgram(Path.Combine(folder + "-other", "game.exe")));
+                Assert.False(CouchUserControl.IsGameProgram(null));
+            }
+            finally { InstallViewModel.Instance.InstalledGames.Remove(installed); }
         }
 
         [AvaloniaFact]

@@ -1069,9 +1069,12 @@ namespace gamevault.UserControls
                     return;
                 }
                 string name, process;
+                string? program = null;
                 using (Process game = Process.GetProcessById((int)id))
                 {
                     process = game.ProcessName;
+                    try { program = game.MainModule?.FileName; }
+                    catch (Exception ex) { Log.Ignored(ex); }// an administrator's program: it could not be closed from here either
                     name = string.IsNullOrWhiteSpace(game.MainWindowTitle) ? game.ProcessName : game.MainWindowTitle;
                 }
                 // Never the desktop itself
@@ -1081,12 +1084,22 @@ namespace gamevault.UserControls
                     return;
                 }
                 Log.Info($"Start + Back over a game: the menu over {process} ({name})");
-                string title = OverlayTitle(name);
+                // Another program came in front of the game (a browser): named as itself, and never quit from here
+                bool isGame = IsGameProgram(program);
+                string title = isGame ? OverlayTitle(name) : name;
+                Action? quit = isGame ? new Action(() => _ = QuitGameAsync((int)id)) : null;
                 // Back to the game the strong way: a game in exclusive full screen is minimized while the menu is shown
-                OpenOverlay(title, () => CouchSystem.ToFront(window), () => _ = QuitGameAsync((int)id), () => KeepGameBehind(window, title));
+                OpenOverlay(title, () => CouchSystem.ToFront(window), quit, () => KeepGameBehind(window, title));
             }
             catch (Exception ex) { Log.Ignored(ex); }
         }
+
+        /// <summary>
+        /// The program is a game's: in the folder of an installed game, or one of the client's emulators. Any other may
+        /// hold something not saved, and is killed when it asks about it: "Quit the game" is not offered over it.
+        /// </summary>
+        internal static bool IsGameProgram(string? program) => program != null
+            && (GameTimeTracker.IsInside(program, Antivirus.EmulatorsFolder) || InstallViewModel.Instance.InstalledGames.Any(g => GameTimeTracker.IsInside(program, g.Value)));
 
         /// <summary>The menu over a game names the game started from this mode, not its emulator's window ("RetroArch mGBA 0.10…").</summary>
         internal string OverlayTitle(string window) => playing?.Title is { Length: > 0 } title ? title : window;
@@ -1132,7 +1145,8 @@ namespace gamevault.UserControls
             catch (Exception ex) { Log.Ignored(ex); }
         }
 
-        internal void OpenOverlay(string title, Action resume, Action quit, Action? stayHere = null)
+        /// <param name="quit">Null when what is in front is not a game: not offered.</param>
+        internal void OpenOverlay(string title, Action resume, Action? quit, Action? stayHere = null)
         {
             CloseOverlay();
             void Then(Action action, bool here)
@@ -1143,12 +1157,11 @@ namespace gamevault.UserControls
                 if (here && TopLevel.GetTopLevel(this) is Window window)
                     window.Activate();
             }
-            overlay = new CouchOverlay(title, new (string, Action)[]
-            {
-                (Loc.T("Back to the game"), () => Then(resume, false)),
-                (Loc.T("Quit the game"), () => Then(quit, true)),
-                (Loc.T("Show SanctuaryVault"), () => Then(stayHere ?? (() => { }), true)),
-            });
+            var lines = new List<(string, Action)> { (Loc.T("Back to the game"), () => Then(resume, false)) };
+            if (quit != null)
+                lines.Add((Loc.T("Quit the game"), () => Then(quit, true)));
+            lines.Add((Loc.T("Show SanctuaryVault"), () => Then(stayHere ?? (() => { }), true)));
+            overlay = new CouchOverlay(title, lines);
             overlay.Closed += (_, _) => overlay = null;
             overlay.Show();
             overlay.Activate();
