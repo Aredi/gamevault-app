@@ -87,17 +87,21 @@ namespace gamevault.UserControls
                 RebuildMenu();
         }
 
+        private static List<ChatConversation> Conversations() => ChatService.Instance.Conversations.OrderByDescending(c => c.Unread > 0).ThenByDescending(c => c.ActiveAt).ToList();
+
+        private CouchLine ConversationLine(ChatConversation c, Func<Task> run) => new()
+        {
+            Text = c.Unread > 0 ? $"{ChatTitle(c.Id)} ({c.Unread})" : ChatTitle(c.Id),
+            Detail = c.Last != null ? ChatPreview(c.Last) : "",
+            Opacity = c.Unread > 0 ? 1 : 0.8,
+            Run = run,
+        };
+
         /// <summary>The conversations, those with something to read first; then the friends not written to yet.</summary>
         private List<CouchLine> ChatsLines()
         {
-            var conversations = ChatService.Instance.Conversations.OrderByDescending(c => c.Unread > 0).ThenByDescending(c => c.ActiveAt).ToList();
-            var lines = conversations.Select(c => new CouchLine
-            {
-                Text = c.Unread > 0 ? $"{ChatTitle(c.Id)} ({c.Unread})" : ChatTitle(c.Id),
-                Detail = c.Last != null ? ChatPreview(c.Last) : "",
-                Opacity = c.Unread > 0 ? 1 : 0.8,
-                Run = () => OpenChatAsync(c.Id),
-            }).ToList();
+            var conversations = Conversations();
+            var lines = conversations.Select(c => ConversationLine(c, () => OpenChatAsync(c.Id))).ToList();
             lines.AddRange((users ?? Array.Empty<User>()).Where(u => u.ID != ChatService.Me && u.DeletedAt == null && conversations.All(c => c.Id != ChatService.DirectId(u.ID)))
                 .Select(u => (User: u, Seen: PresenceConverter.Describe(u.ID)))
                 .OrderBy(f => f.Seen.Rank).ThenBy(f => f.User.Username, StringComparer.CurrentCultureIgnoreCase)
@@ -144,7 +148,7 @@ namespace gamevault.UserControls
                 lines.Add(new CouchLine
                 {
                     Text = ChatPanelModel.Preview(message),
-                    Detail = $"{(mine ? Loc.T("You") : message.SenderName)} · {RelativeDate.FormatMoment(message.SentAt.ToUniversalTime())}",
+                    Detail = SaidBy(message),
                     Opacity = mine ? 0.75 : 1,
                     // A game shared, or an invitation: its screen
                     Run = () =>
@@ -163,6 +167,9 @@ namespace gamevault.UserControls
             lines.Add(Line(Loc.T("Back"), () => ShowMenu(CouchMenu.Chats)));
             return lines;
         }
+
+        private static string SaidBy(ChatMessage message) =>
+            $"{(message.SenderId == ChatService.Me ? Loc.T("You") : message.SenderName)} · {RelativeDate.FormatMoment(message.SentAt.ToUniversalTime())}";
 
         private static string[] QuickReplies => new[] { Loc.T("On my way!"), Loc.T("Shall we play?"), Loc.T("In 10 minutes"), Loc.T("Later, I'm playing"), "GG", "👍" };
 

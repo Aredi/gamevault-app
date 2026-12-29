@@ -850,6 +850,8 @@ namespace GameVault.UiTests
                 Assert.Equal(selected, couch.Current!.Title);
                 couch.Handle(CouchCommand.Down);
                 Assert.Equal(1, couch.Overlay!.Selected);
+                while (couch.Overlay.Current.Text != Loc.T("Quit the game"))
+                    couch.Handle(CouchCommand.Down);
                 couch.Handle(CouchCommand.Accept);
                 Assert.Equal((0, 1), (resumed, quit));
                 Assert.Null(couch.Overlay);
@@ -860,9 +862,10 @@ namespace GameVault.UiTests
                 // Over another program (a browser): no line to quit it, SanctuaryVault comes after the way back
                 int stayed = 0;
                 couch.OpenOverlay("Chrome", () => resumed++, null, () => stayed++);
-                couch.Handle(CouchCommand.Down);
-                couch.Handle(CouchCommand.Down);
-                Assert.Equal(1, couch.Overlay!.Selected);
+                Assert.DoesNotContain(couch.Overlay!.Lines, l => l.Text == Loc.T("Quit the game") || l.Text == Loc.T("Take a screenshot"));
+                for (int i = 0; i < 10; i++)
+                    couch.Handle(CouchCommand.Down);
+                Assert.Equal(Loc.T("Show SanctuaryVault"), couch.Overlay.Current.Text);
                 couch.Handle(CouchCommand.Accept);
                 Assert.Equal((1, 1, 1), (resumed, quit, stayed));
 

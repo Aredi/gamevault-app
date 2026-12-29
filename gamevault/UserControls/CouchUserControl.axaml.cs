@@ -90,6 +90,8 @@ namespace gamevault.UserControls
         private Avalonia.Media.Imaging.Bitmap? picture;
         public Avalonia.Media.Imaging.Bitmap? Picture { get => picture; set { picture = value; OnPropertyChanged(); } }
         public double Opacity { get; init; } = 1;
+        /// <summary>Left (-1) and right (1) on the line, in the menu over a game (the volume).</summary>
+        public Action<int>? Adjust { get; init; }
         public Func<Task> Run { get; init; } = () => Task.CompletedTask;
         private bool isSelected;
         public bool IsSelected { get => isSelected; set { if (isSelected != value) { isSelected = value; OnPropertyChanged(); } } }

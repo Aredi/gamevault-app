@@ -26,70 +26,6 @@ namespace gamevault.UserControls
     /// <summary>The menus of the living-room mode.</summary>
     internal enum CouchMenu { Main, Quick, Filter, Settings, Stats, Achievements, Custom, Downloads, Challenge, Friends, News, InstallLocation, Updates, Handoff, States, Tonight, Chats, Chat, QuickReply, Journey, Captures }
 
-    /// <summary>
-    /// The menu shown over a game (Start + Back, Windows): a small window always in front, moved through with the
-    /// gamepad as it is read whatever window has the keyboard.
-    /// </summary>
-    internal sealed class CouchOverlay : Window
-    {
-        private readonly List<(Border Frame, Action Run)> lines = new();
-        private int selected;
-
-        public CouchOverlay(string title, IEnumerable<(string Text, Action Run)> actions)
-        {
-            SystemDecorations = SystemDecorations.None;
-            Topmost = true;
-            ShowInTaskbar = false;
-            CanResize = false;
-            SizeToContent = SizeToContent.WidthAndHeight;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Background = new SolidColorBrush(Color.Parse("#0B1018"));
-            var panel = new StackPanel { Width = 520, Margin = new Thickness(34, 30), Spacing = 12 };
-            panel.Children.Add(new TextBlock
-            {
-                Text = title, FontSize = 26, FontWeight = FontWeight.ExtraBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 8),
-            });
-            foreach (var (text, run) in actions)
-            {
-                var frame = new Border
-                {
-                    CornerRadius = new CornerRadius(14), Padding = new Thickness(22, 15),
-                    Child = new TextBlock { Text = text, FontSize = 21, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
-                };
-                int index = lines.Count;
-                frame.PointerPressed += (_, _) => { Select(index); Accept(); };
-                lines.Add((frame, run));
-                panel.Children.Add(frame);
-            }
-            Content = new Border { BorderBrush = new SolidColorBrush(Color.Parse("#40FFFFFF")), BorderThickness = new Thickness(1), Child = panel };
-            Select(0);
-        }
-
-        internal int Selected => selected;
-
-        private void Select(int line)
-        {
-            selected = Math.Clamp(line, 0, lines.Count - 1);
-            for (int i = 0; i < lines.Count; i++)
-                lines[i].Frame.Background = new SolidColorBrush(Color.Parse(i == selected ? "#7C6BFF" : "#1FFFFFFF"));
-        }
-
-        private void Accept() => lines[selected].Run();
-
-        internal void Handle(CouchCommand command)
-        {
-            switch (command)
-            {
-                case CouchCommand.Up: Select(selected - 1); break;
-                case CouchCommand.Down: Select(selected + 1); break;
-                case CouchCommand.Accept: Accept(); break;
-                // The first line gives the game back
-                case CouchCommand.Back: lines[0].Run(); break;
-            }
-        }
-    }
-
     public partial class CouchUserControl
     {
         private readonly Stopwatch idle = Stopwatch.StartNew();
@@ -607,19 +543,21 @@ namespace gamevault.UserControls
             };
             var shown = achievements.OrderByDescending(a => a.Earned).ThenByDescending(a => a.EarnedAt ?? DateTime.MinValue).ToList();
             var withBadges = new List<(string Url, Action<Avalonia.Media.Imaging.Bitmap> Show)>();
-            foreach (var a in shown)
-            {
-                string detail = a.Description + " · " + Loc.F("{0} pts", a.Points);
-                if (a.EarnedAt is DateTime at)
-                    detail += " · " + Loc.F("earned on {0}", at.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture));
-                var line = new CouchLine { Text = a.Title, Detail = detail, Opacity = a.Earned ? 1 : 0.5 };
-                lines.Add(line);
-                if ((a.Earned ? a.Badge : a.LockedBadge ?? a.Badge) is string url)
-                    withBadges.Add((url, badge => line.Picture = badge));
-            }
+            lines.AddRange(shown.Select(a => AchievementLine(a, withBadges)));
             lines.Add(Line(Loc.T("Back"), CloseMenu));
             _ = RetroService.LoadBadgesAsync(withBadges);
             return lines;
+        }
+
+        private static CouchLine AchievementLine(GameVault.Core.Retro.RommProgress.Achievement a, List<(string Url, Action<Avalonia.Media.Imaging.Bitmap> Show)> withBadges)
+        {
+            string detail = a.Description + " · " + Loc.F("{0} pts", a.Points);
+            if (a.EarnedAt is DateTime at)
+                detail += " · " + Loc.F("earned on {0}", at.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture));
+            var line = new CouchLine { Text = a.Title, Detail = detail, Opacity = a.Earned ? 1 : 0.5 };
+            if ((a.Earned ? a.Badge : a.LockedBadge ?? a.Badge) is string url)
+                withBadges.Add((url, badge => line.Picture = badge));
+            return line;
         }
 
         // --- The trailer in a game's screen ---
@@ -1002,6 +940,7 @@ namespace gamevault.UserControls
         private void RefreshMore()
         {
             RefreshDownloads();
+            ShowOverlayStatus();
             bool front = TopLevel.GetTopLevel(this) is Window { IsActive: true };
             if (front && !ActivityService.Instance.IsPlayingHere)
                 CheckIdle(idle.Elapsed);
@@ -1168,10 +1107,10 @@ namespace gamevault.UserControls
                 Log.Info($"Start + Back over a game: the menu over {process} ({name})");
                 // Another program came in front of the game (a browser): named as itself, and never quit from here
                 bool isGame = IsGameProgram(program);
-                string title = isGame ? OverlayTitle(name) : name;
+                string title = isGame ? OverlayTitle(name, window) : name;
                 Action? quit = isGame ? new Action(() => _ = QuitGameAsync((int)id)) : null;
                 // Back to the game the strong way: a game in exclusive full screen is minimized while the menu is shown
-                OpenOverlay(title, () => CouchSystem.ToFront(window), quit, () => KeepGameBehind(window, title));
+                OpenOverlay(title, () => CouchSystem.ToFront(window), quit, () => KeepGameBehind(window, title), isGame ? GameOver(window) : null);
             }
             catch (Exception ex) { Log.Ignored(ex); }
         }
@@ -1184,7 +1123,7 @@ namespace gamevault.UserControls
             && (GameTimeTracker.IsInside(program, Antivirus.EmulatorsFolder) || InstallViewModel.Instance.InstalledGames.Any(g => GameTimeTracker.IsInside(program, g.Value)));
 
         /// <summary>The menu over a game names the game started from this mode, not its emulator's window ("RetroArch mGBA 0.10…").</summary>
-        internal string OverlayTitle(string window) => playing?.Title is { Length: > 0 } title ? title : window;
+        internal string OverlayTitle(string name, IntPtr window = default) => GameOver(window)?.Item.Title is { Length: > 0 } title ? title : name;
 
         /// <summary>
         /// Asked to close as its own window's cross does (RetroArch writes the game's save then), killed only when it is
@@ -1206,6 +1145,8 @@ namespace gamevault.UserControls
 
         // The game left running by "Show SanctuaryVault": its window and its name
         private (IntPtr Window, string Title)? gameBehind;
+        /// <summary>The game of this window, when it was started from the mode, and since when.</summary>
+        private (CouchItem Item, DateTime Since)? sessionBehind;
 
         /// <summary>The name of the game left running behind the mode, while its window is open; null otherwise.</summary>
         internal string? GameBehind => gameBehind is { } behind && CouchSystem.Exists(behind.Window) ? behind.Title : null;
@@ -1213,10 +1154,18 @@ namespace gamevault.UserControls
         /// <summary>"Show SanctuaryVault" over a game: the mode offers to go back to it (menu, hint, Start + Back).</summary>
         internal void KeepGameBehind(IntPtr window, string title)
         {
+            sessionBehind = GameOver(window);
             gameBehind = (window, title);
             BuildMenu();
             ShowScreen(false);
         }
+
+        /// <summary>
+        /// The game under the menu, and since when it is played: the one started from here, or the one of this window left
+        /// behind and come back to (it is not watched any more since). Null for a game started from elsewhere.
+        /// </summary>
+        private (CouchItem Item, DateTime Since)? GameOver(IntPtr window) => playing != null ? (playing, DateTime.UtcNow - playingFor.Elapsed)
+            : gameBehind?.Window == window ? sessionBehind : null;
 
         internal void BackToGameBehind()
         {
@@ -1225,42 +1174,6 @@ namespace gamevault.UserControls
             CloseMenu();
             try { CouchSystem.ToFront(behind.Window); }
             catch (Exception ex) { Log.Ignored(ex); }
-        }
-
-        /// <param name="quit">Null when what is in front is not a game: not offered.</param>
-        internal void OpenOverlay(string title, Action resume, Action? quit, Action? stayHere = null)
-        {
-            CloseOverlay();
-            void Then(Action action, bool here)
-            {
-                CloseOverlay();
-                try { action(); }
-                catch (Exception ex) { Log.Ignored(ex); }
-                if (here && TopLevel.GetTopLevel(this) is Window window)
-                    window.Activate();
-            }
-            var lines = new List<(string, Action)> { (Loc.T("Back to the game"), () => Then(resume, false)) };
-            if (quit != null)
-                lines.Add((Loc.T("Quit the game"), () => Then(quit, true)));
-            lines.Add((Loc.T("Show SanctuaryVault"), () => Then(stayHere ?? (() => { }), true)));
-            overlay = new CouchOverlay(title, lines);
-            overlay.Closed += (_, _) => overlay = null;
-            overlay.Show();
-            overlay.Activate();
-            // Windows keeps the foreground for the game (a gamepad's press is not the player's for it): taken the strong way
-            if (OperatingSystem.IsWindows() && overlay.TryGetPlatformHandle()?.Handle is IntPtr handle && handle != IntPtr.Zero)
-            {
-                try { CouchSystem.ToFront(handle); }
-                catch (Exception ex) { Log.Ignored(ex); }
-            }
-            repeater.Reset(CouchButtons.Start | CouchButtons.Back);
-        }
-
-        private void CloseOverlay()
-        {
-            CouchOverlay? open = overlay;
-            overlay = null;
-            open?.Close();
         }
     }
 }

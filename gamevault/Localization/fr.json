@@ -2124,7 +2124,6 @@
   "Light mode for a small PC": "Mode léger pour un petit PC",
   "No moving background, no screenshots, no trailer, no animation.": "Pas de fond animé, de captures, de bande-annonce ni d'animation.",
   "Menu over a game (Start + Back)": "Menu par-dessus un jeu (Start + Back)",
-  "Start and Back together over a game show a menu to go back to it or quit it.": "Start et Back ensemble pendant un jeu ouvrent un menu pour y revenir ou le quitter.",
   "A program started from the home: a video player, another launcher.": "Un programme lancé depuis l'accueil : un lecteur vidéo, un autre lanceur.",
   "Press {0} to come in": "Appuyez sur {0} pour entrer",
   "Touch the screen to come in": "Touchez l'écran pour entrer",
@@ -2454,5 +2453,9 @@
   "The code will be asked on the login screen": "Le code sera demandé sur l'écran de connexion",
   "Remove the code of your profile?": "Retirer le code de votre profil ?",
   "Open the living-room mode again from here: the code is removed in its settings, under Start": "Rouvrez le mode salon d'ici : le code se retire dans ses réglages, page Démarrage",
-  "Four digits asked on the login screen, which then always shows at start. It keeps the children out of your games here, not out of SanctuaryVault's usual interface.": "Quatre chiffres demandés sur l'écran de connexion, qui s'affiche alors toujours au démarrage. Il éloigne les enfants de vos jeux ici, pas dans l'interface habituelle de SanctuaryVault."
+  "Four digits asked on the login screen, which then always shows at start. It keeps the children out of your games here, not out of SanctuaryVault's usual interface.": "Quatre chiffres demandés sur l'écran de connexion, qui s'affiche alors toujours au démarrage. Il éloigne les enfants de vos jeux ici, pas dans l'interface habituelle de SanctuaryVault.",
+  "Playing for {0}": "En jeu depuis {0}",
+  "No achievement for this game": "Pas de succès pour ce jeu",
+  "The ones you earn now are counted once the game is closed.": "Ceux que vous gagnez maintenant sont comptés à la fermeture du jeu.",
+  "Start and Back together over a game show a menu: go back to it, the volume, a screenshot, its achievements, your messages, or quit it.": "Start et Back ensemble pendant un jeu affichent un menu : y revenir, le volume, une capture, ses succès, vos messages, ou le quitter."
 }

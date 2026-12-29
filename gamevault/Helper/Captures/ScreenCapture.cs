@@ -91,7 +91,8 @@ namespace gamevault.Helper
             return IntPtr.Zero;
         }
 
-        private static void Take()
+        /// <summary>The screen the window in front is on, now.</summary>
+        internal static void Take()
         {
             try
             {
