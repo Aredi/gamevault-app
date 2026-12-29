@@ -65,7 +65,8 @@ namespace GameVault.UiTests
 
             string extracted = Path.Combine(session.DownloadFolder(game), "Extract", "Disc Game");
             await TestSession.WaitUntil(() => File.Exists(Path.Combine(extracted, "setup.exe")), Timeout, "the disc image to be opened");
-            Assert.False(File.Exists(Path.Combine(extracted, "Disc Game.iso")));
+            // Deleted once all of it is out, a moment after its first files
+            await TestSession.WaitUntil(() => !File.Exists(Path.Combine(extracted, "Disc Game.iso")), Timeout, "the disc image to be deleted");
             GameDownloadUserControl download = Download(game.ID);
             await TestSession.WaitUntil(() => download.ViewModel.Game.Type == GameType.WINDOWS_SETUP && download.uiInstallOptions.IsVisible, Timeout, "the setup to be offered");
             var chosen = (KeyValuePair<string, string>)download.uiCbSetupExecutable.SelectedItem!;
