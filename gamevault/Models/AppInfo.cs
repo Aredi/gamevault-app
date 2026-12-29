@@ -158,6 +158,8 @@ namespace gamevault.Models
         NewsLastSeen,
         //The retro page's sort, by its name in RetroViewModel.SortKeys
         LastRetroSortBy,
+        //The code asked on the living-room mode's login screen, hashed (the profile's config)
+        CouchPin,
         //"0": the files of a game are not checked after its installation (an antivirus took some away)
         CheckRemovedFiles,
         //A game's cloud save last restored here: its upload time, by the server's clock (this PC's may be late)

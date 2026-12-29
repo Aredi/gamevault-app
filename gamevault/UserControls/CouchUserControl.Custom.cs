@@ -348,6 +348,7 @@ namespace gamevault.UserControls
             "portrait" => "Portrait", "small" => "Small", "large" => "Large",
             "retro" => "Retro", "crystal" => "Crystal",
             "calm" => "Calm",
+            "games" => "The games", "captures" => "Your captures",
             "home" => "Home", "library" => "Library", "installed" => "Installed games",
             _ => value,
         });
@@ -459,6 +460,8 @@ namespace gamevault.UserControls
                     Choice("Tab at start", nameof(CouchSettings.StartTab), "The tab shown when the mode opens."),
                     Changed(Loc.F("Screensaver: {0}", s.ScreenSaverMinutes == 0 ? Loc.T("never") : Loc.F("after {0} min", s.ScreenSaverMinutes)), "The games one after the other when nothing is touched.",
                         () => s.ScreenSaverMinutes = CouchSettings.Next(new[] { 5, 10, 20, 0 }, s.ScreenSaverMinutes)),
+                    Choice("Pictures of the screensaver", nameof(CouchSettings.SaverShows), "The games' pictures, or your own screenshots."),
+                    PinLine(),
                 },
                 "themes" => ThemesLines(),
                 _ => SystemLines(),
@@ -513,8 +516,8 @@ namespace gamevault.UserControls
             bool settings = menu is CouchMenu.Settings or CouchMenu.Custom;
             uiMenuBox.HorizontalAlignment = settings ? HorizontalAlignment.Left : HorizontalAlignment.Center;
             uiMenuBox.Margin = settings ? new Thickness(72, 0, 0, 0) : default;
-            uiMenuBox.Width = menu is CouchMenu.Achievements or CouchMenu.Chats or CouchMenu.Chat or CouchMenu.Updates or CouchMenu.States or CouchMenu.Handoff ? 900 : settings ? 680 : 560;
-            uiMenu.Background = new SolidColorBrush(Color.Parse(settings ? "#3305070B" : menu is CouchMenu.Downloads or CouchMenu.InstallLocation ? "#DE05070B" : "#CC05070B"));
+            uiMenuBox.Width = menu is CouchMenu.Achievements or CouchMenu.Chats or CouchMenu.Chat or CouchMenu.Updates or CouchMenu.States or CouchMenu.Handoff or CouchMenu.Journey ? 900 : settings ? 680 : 560;
+            uiMenu.Background = new SolidColorBrush(Color.Parse(settings ? "#3305070B" : menu is CouchMenu.Downloads or CouchMenu.InstallLocation or CouchMenu.Captures ? "#DE05070B" : "#CC05070B"));
             // Docked over the lists: nothing seen through it
             uiMenuBox.Background = settings ? new SolidColorBrush(Color.Parse("#F20B1018")) : null;
             if (!settings)

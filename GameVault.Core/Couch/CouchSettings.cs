@@ -26,6 +26,8 @@ namespace GameVault.Core.Couch
         public bool Performance { get; set; }
         /// <summary>The games shown one after the other when nothing is touched for this long; 0: never.</summary>
         public int ScreenSaverMinutes { get; set; } = 5;
+        /// <summary>The screensaver's pictures: the games', or the player's captures.</summary>
+        public string SaverShows { get; set; } = "games";
         /// <summary>The right stick moves the mouse, its click clicks (Windows).</summary>
         public bool Mouse { get; set; }
         /// <summary>Start + Back while a game runs shows the menu over it (Windows).</summary>
@@ -58,6 +60,7 @@ namespace GameVault.Core.Couch
             [nameof(SoundPack)] = new[] { "soft", "retro", "crystal" },
             [nameof(MusicTheme)] = new[] { "calm", "night" },
             [nameof(StartTab)] = new[] { "home", "library", "installed" },
+            [nameof(SaverShows)] = new[] { "games", "captures" },
             [nameof(LoginBackground)] = new[] { "game", "aurora", "night", "synthwave", "accent", "folder" },
         };
 

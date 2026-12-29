@@ -79,7 +79,14 @@ namespace GameVault.UiTests
             try
             {
                 var tonight = new TonightUserControl();
-                await tonight.LoadAsync();
+                // A reading of the play records asked before the test may still come in and forget it: read again then
+                for (int attempt = 0; attempt < 5; attempt++)
+                {
+                    InstallViewModel.Instance.PlayRecords[9721] = new PlayRecord(9721, DateTime.UtcNow.AddDays(-3), 120);
+                    await tonight.LoadAsync();
+                    if (InstallViewModel.Instance.PlayRecords.ContainsKey(9721))
+                        break;
+                }
                 tonight.FindControl<Avalonia.Controls.Primitives.ToggleButton>("uiNeverPlayed")!.IsChecked = true;
                 var genre = tonight.FindControl<Avalonia.Controls.ComboBox>("uiGenre")!;
                 genre.SelectedItem = "Racing";

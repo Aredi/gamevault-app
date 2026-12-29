@@ -48,6 +48,13 @@ namespace GameVault.Core.Captures
                 return Loaded().Where(c => c.Game == game && File.Exists(c.Path)).OrderByDescending(c => c.Taken).ToList();
         }
 
+        /// <summary>The captures of all the games still on the disk, the newest first.</summary>
+        public IReadOnlyList<Capture> All()
+        {
+            lock (gate)
+                return Loaded().Where(c => File.Exists(c.Path)).OrderByDescending(c => c.Taken).ToList();
+        }
+
         /// <summary>False when that file is already a capture (seen twice: created, then renamed).</summary>
         public bool Add(Capture capture)
         {

@@ -128,6 +128,7 @@ namespace gamevault.Helper
         {
             if (minutes < 1)
                 return;
+            PlaySessions.RetroPlayed(game, minutes);
             Play Session() => new() { RomId = game.Id, Platform = game.Platform.Slug, PlatformName = game.Platform.Name, Name = game.Name, Cover = game.Cover, Minutes = minutes };
             Play play = Session();
             // The total here, the session for the service

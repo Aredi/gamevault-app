@@ -66,6 +66,9 @@ namespace gamevault.Helper
             }
         }
 
+        /// <summary>Those of all the games, the newest first.</summary>
+        public static IReadOnlyList<Capture> All() => Index.All();
+
         /// <summary>The retro game played is known from the first use, the folders are watched from <see cref="Start"/>.</summary>
         static GameCaptures()
         {

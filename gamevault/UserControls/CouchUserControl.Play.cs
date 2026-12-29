@@ -222,29 +222,13 @@ namespace gamevault.UserControls
             try
             {
                 List<ShownState> found = await Task.Run(() => retro.RomFile is not string rom ? new List<ShownState>()
-                    : RetroArchManager.Layout.SaveStates(RetroArchManager.Player, retro.Platform.System.Core, rom).Select(state => new ShownState(state.Slot, state.Saved, PictureOfState(state.Picture))).ToList());
+                    : RetroArchManager.Layout.SaveStates(RetroArchManager.Player, retro.Platform.System.Core, rom).Select(state => new ShownState(state.Slot, state.Saved, PictureOfFile(state.Picture, 160))).ToList());
                 if (found.Count == 0 || generation != detailGeneration)
                     return;
                 states = found;
-                // Last: the line under the player's finger does not change
-                Actions = Actions.Append(Line(Loc.F("Save states ({0})", found.Count), () => ShowMenu(CouchMenu.States))).ToList();
-                Navigator.ActionCount = Actions.Count;
-                uiActions.ItemsSource = Actions;
-                ShowScreen(false);
+                AddAction(Line(Loc.F("Save states ({0})", found.Count), () => ShowMenu(CouchMenu.States)));
             }
             catch (Exception ex) { Log.Ignored(ex); }
-        }
-
-        private static Bitmap? PictureOfState(string? file)
-        {
-            if (file == null)
-                return null;
-            try
-            {
-                using FileStream stream = File.OpenRead(file);
-                return Bitmap.DecodeToWidth(stream, 160);
-            }
-            catch (Exception ex) { Log.Ignored(ex); return null; }
         }
 
         private List<CouchLine> StatesLines()

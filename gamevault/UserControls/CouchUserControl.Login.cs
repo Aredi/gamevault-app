@@ -27,6 +27,10 @@ namespace gamevault.UserControls
         public User? AvatarData { get; init; }
         /// <summary>Another profile's avatar, as it was kept on this PC.</summary>
         public Bitmap? Avatar { get; init; }
+        /// <summary>Its settings' file, where its code is.</summary>
+        public string ConfigFile { get; init; } = "";
+        /// <summary>What is kept of its code; empty: none is asked.</summary>
+        public string Pin { get; set; } = "";
         private string levelText = "";
         /// <summary>The player's level, for the profile signed in.</summary>
         public string LevelText { get => levelText; set { if (levelText != value) { levelText = value; OnPropertyChanged(); } } }
@@ -127,6 +131,8 @@ namespace gamevault.UserControls
                     Name = LoginManager.Instance.GetCurrentUser()?.Username ?? current?.Name ?? "",
                     Server = HostOf(SettingsViewModel.Instance.ServerUrl),
                     IsCurrent = true,
+                    ConfigFile = current?.UserConfigFile ?? "",
+                    Pin = PinOf(current?.UserConfigFile),
                     AvatarData = MainWindowViewModel.Instance.UserAvatar,
                 },
             };
@@ -145,7 +151,7 @@ namespace gamevault.UserControls
                         }
                     }
                     catch (Exception ex) { Log.Ignored(ex); }
-                    profiles.Add(new LoginProfile { RootDir = other.RootDir, Name = other.Name ?? "", Server = HostOf(other.ServerUrl), Avatar = avatar });
+                    profiles.Add(new LoginProfile { RootDir = other.RootDir, Name = other.Name ?? "", Server = HostOf(other.ServerUrl), Avatar = avatar, ConfigFile = other.UserConfigFile, Pin = PinOf(other.UserConfigFile) });
                 }
             }
             catch (Exception ex) { Log.Ignored(ex); }
@@ -157,6 +163,7 @@ namespace gamevault.UserControls
         /// <param name="profiles">The profiles to show (the tests give theirs); none: those of this PC.</param>
         internal void ShowLogin(List<LoginProfile>? profiles = null)
         {
+            ClosePin();
             LoginProfiles = profiles ?? ProfilesOfThisPc();
             LoginSelected = 0;
             uiLoginProfiles.ItemsSource = LoginProfiles;
@@ -198,6 +205,11 @@ namespace gamevault.UserControls
         {
             for (int i = 0; i < LoginProfiles.Count; i++)
                 LoginProfiles[i].IsSelected = i == LoginSelected;
+            if (PinAsked)
+            {
+                ShowPin();
+                return;
+            }
             LoginProfile chosen = LoginProfiles[LoginSelected];
             string a = CouchGlyphs.Label(ButtonStyle, "A");
             uiLoginPrompt.Text = TouchMode ? (chosen.IsCurrent ? Loc.T("Touch the screen to come in") : Loc.F("Touch the screen to sign in as {0}", chosen.Name))
@@ -216,6 +228,11 @@ namespace gamevault.UserControls
         /// <summary>The gamepad on the login screen: left and right choose a profile, A comes in with it.</summary>
         private void HandleLogin(CouchCommand command)
         {
+            if (PinAsked)
+            {
+                HandlePin(command);
+                return;
+            }
             switch (command)
             {
                 case CouchCommand.Left when LoginSelected > 0:
@@ -229,19 +246,56 @@ namespace gamevault.UserControls
                     break;
                 case CouchCommand.Accept or CouchCommand.Menu:
                     LoginProfile chosen = LoginProfiles[LoginSelected];
-                    if (chosen.IsCurrent)
+                    if (chosen.Pin.Length > 0)
                     {
-                        Play(CouchSound.Open);
-                        uiLogin.IsVisible = false;
-                        idle.Restart();
+                        Play(CouchSound.Panel);
+                        AskPin(PinStep.ComeIn, Loc.F("Code of {0}", chosen.Name));
                     }
                     else
-                    {
-                        Play(CouchSound.Launch);
-                        SwitchProfile(chosen.RootDir, chosen.Name);
-                    }
+                        ComeIn(chosen);
                     break;
             }
+        }
+
+        /// <summary>The mode with the profile signed in, or the client signs in with another one.</summary>
+        private void ComeIn(LoginProfile chosen)
+        {
+            if (chosen.IsCurrent)
+            {
+                Play(CouchSound.Open);
+                uiLogin.IsVisible = false;
+                idle.Restart();
+            }
+            else
+            {
+                Play(CouchSound.Launch);
+                SwitchProfile(chosen.RootDir, chosen.Name);
+            }
+        }
+
+        /// <summary>A finger or a mouse on the login screen: a profile (chosen, then come in with), a digit of its code, the help of a forgotten one.</summary>
+        private void PointedLogin(Avalonia.Visual? source)
+        {
+            if (DialogService.Current != null)
+                return;
+            if (PinAsked)
+            {
+                if ((source as Control)?.DataContext is CouchKey key)
+                    TypePin(key.Text);
+                else if (ReferenceEquals(source, uiLoginOthers))
+                    HandlePin(CouchCommand.Menu);
+                return;
+            }
+            if ((source as Control)?.DataContext is not LoginProfile profile || LoginProfiles.IndexOf(profile) is not (>= 0 and int index))
+                return;
+            if (index == LoginSelected)
+            {
+                HandleLogin(CouchCommand.Accept);
+                return;
+            }
+            LoginSelected = index;
+            Play(CouchSound.Move);
+            ShowLoginSelection();
         }
     }
 }

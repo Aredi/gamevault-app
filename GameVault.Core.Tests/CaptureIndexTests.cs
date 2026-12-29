@@ -30,6 +30,7 @@ namespace GameVault.Core.Tests
             var again = new CaptureIndex(file);
             Assert.Equal(new[] { "b.mp4", "a.png" }, again.Of("pc:793").Select(c => Path.GetFileName(c.Path)));
             Assert.True(again.Of("pc:793")[0].IsVideo);
+            Assert.Equal(3, again.All().Count);
         }
 
         [Fact]

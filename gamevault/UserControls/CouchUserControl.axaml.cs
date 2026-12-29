@@ -234,7 +234,8 @@ namespace gamevault.UserControls
             IsVisible = true;
             Shown = true;
             idle.Restart();
-            if (welcome && Settings.Welcome)
+            // A profile with a code asks it, whatever the setting
+            if (welcome && (Settings.Welcome || PinOf(MyConfigFile).Length > 0))
                 ShowLoginAtStart();
             Focus();
             Fit();
@@ -284,6 +285,7 @@ namespace gamevault.UserControls
             CloseFullTrailer();
             StopTheme();
             takingOver?.Cancel();
+            ClosePin();
             uiLogin.IsVisible = false;
             CloseOverlay();
             HideCurtain();
@@ -626,6 +628,19 @@ namespace gamevault.UserControls
                     return true;
                 }
             }
+            if (PinAsked && DialogService.Current == null)
+            {
+                if (key is >= Key.D0 and <= Key.D9 or >= Key.NumPad0 and <= Key.NumPad9)
+                {
+                    TypePin((key <= Key.D9 ? key - Key.D0 : key - Key.NumPad0).ToString());
+                    return true;
+                }
+                if (key == Key.Back)
+                {
+                    ErasePin();
+                    return true;
+                }
+            }
             CouchCommand? command = key switch
             {
                 Key.Left => CouchCommand.Left, Key.Right => CouchCommand.Right, Key.Up => CouchCommand.Up, Key.Down => CouchCommand.Down,
@@ -657,7 +672,8 @@ namespace gamevault.UserControls
                 }
                 return;
             }
-            if (LoginShown)
+            // (the forgotten code's question, over it, is answered first)
+            if (LoginShown && DialogService.Current == null)
             {
                 HandleLogin(command);
                 return;
@@ -723,6 +739,14 @@ namespace gamevault.UserControls
                 }
                 return;
             }
+            // The captures are in a row: left and right, or from one to the next as the games
+            if (MenuShown(CouchMenu.Captures))
+                command = command switch
+                {
+                    CouchCommand.Left or CouchCommand.PreviousTab => CouchCommand.Up,
+                    CouchCommand.Right or CouchCommand.NextTab => CouchCommand.Down,
+                    _ => command,
+                };
             if (HandleMore(command))
                 return;
             int tab = Navigator.Tab;
@@ -1136,6 +1160,7 @@ namespace gamevault.UserControls
             uiTabLeftKey.Text = CouchGlyphs.Label(style, "LB");
             uiTabRightKey.Text = CouchGlyphs.Label(style, "RB");
             uiMenuTitle.Text = MenuTitle;
+            _ = ShowCaptureAsync();
             Dispatcher.UIThread.Post(ScrollToSelection, DispatcherPriority.Background);
         }
 
@@ -1167,6 +1192,7 @@ namespace gamevault.UserControls
                 _ = ShowAchievementsAsync(item, retro, generation);
             if (item.Retro is RetroGame saved)
                 _ = ShowStatesAsync(item, saved, generation);
+            _ = ShowPastAsync(item, generation);
             if (item.Pc != null)
                 _ = ShowFriendsAsync(item, generation);
             QueueTrailer(item);
@@ -1184,10 +1210,7 @@ namespace gamevault.UserControls
                 uiDetailStats.ItemsSource = StatsOf(item).Append(new CouchStat(Loc.T("Achievements"), earned)).ToList();
                 // Their list, from the game's screen
                 ShownAchievements = achievements;
-                Actions = Actions.Append(new CouchLine { Text = Loc.F("Achievements ({0})", earned), Run = () => { ShowMenu(CouchMenu.Achievements); return Task.CompletedTask; } }).ToList();
-                Navigator.ActionCount = Actions.Count;
-                uiActions.ItemsSource = Actions;
-                ShowScreen(false);
+                AddAction(Line(Loc.F("Achievements ({0})", earned), () => ShowMenu(CouchMenu.Achievements)));
             }
             catch (Exception ex) { Log.Ignored(ex); }
         }

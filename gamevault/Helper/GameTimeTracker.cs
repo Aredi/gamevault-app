@@ -54,6 +54,8 @@ namespace gamevault.Helper
             if (gamesToCountUp.Count > 0)
                 GameCaptures.PcSeen(gamesToCountUp[0]);
             GameCaptures.PcRunning(gamesToCountUp.Count > 0);
+            foreach (int id in gamesToCountUp)
+                PlaySessions.PcMinute(id);
             // Online or not, Discord shows the game being played
             Avalonia.Threading.Dispatcher.UIThread.Post(() => DiscordHelper.Instance.SyncGameWithDiscordPresence(gamesToCountUp, foundGames));
             // The other players see what is played

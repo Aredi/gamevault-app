@@ -666,6 +666,36 @@
                             <TextBlock x:Name="uiPadState" FontSize="15" Opacity="0.6" TextWrapping="Wrap" TextAlignment="Center" />
                         </StackPanel>
                     </Border>
+                    <!-- A game's captures: the chosen one, the others in a row under it -->
+                    <Grid x:Name="uiCapturesBoard" IsVisible="False" Margin="96,48,96,96" RowDefinitions="*,Auto,Auto" RowSpacing="18">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Image x:Name="uiCaptureShown" Stretch="Uniform" />
+                        <Border x:Name="uiCapturePlay" Width="120" Height="120" CornerRadius="60" Background="#99000000" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False">
+                            <Path Data="{DynamicResource IconPlay}" Fill="White" Width="46" Height="46" Stretch="Uniform" />
+                        </Border>
+                        <TextBlock Grid.Row="1" x:Name="uiCaptureText" FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="uiCaptureLines" HorizontalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" Spacing="12" Margin="6" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:CouchCaptureLine">
+                                        <Border Classes="couchLine" Classes.selected="{Binding IsSelected}" Padding="4" Width="184" Height="108" ClipToBounds="True">
+                                            <Panel>
+                                                <Image Source="{Binding Picture}" Stretch="UniformToFill" />
+                                                <Path Data="{DynamicResource IconPlay}" Fill="White" Width="26" Height="26" Stretch="Uniform" IsVisible="{Binding OpensOutside}" />
+                                            </Panel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
                     <!-- The downloads: what all of them do together, then a card each -->
                     <Grid x:Name="uiDownloadsBoard" IsVisible="False" Margin="96,128,96,104" RowDefinitions="Auto,*">
                         <Grid.RenderTransform>
@@ -1011,6 +1041,24 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock x:Name="uiLoginPrompt" Classes="couchPulse" FontSize="25" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <!-- The code of the profile: what is typed, then the ten digits -->
+                        <StackPanel x:Name="uiPin" IsVisible="False" Spacing="16" Margin="0,10,0,0" HorizontalAlignment="Center">
+                            <TextBlock x:Name="uiPinDots" FontSize="38" LetterSpacing="16" HorizontalAlignment="Center" />
+                            <ItemsControl x:Name="uiPinKeys">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" Spacing="10" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:CouchKey">
+                                        <Border Classes="couchLine" Classes.selected="{Binding IsSelected}" Padding="0" Width="72" Height="72">
+                                            <TextBlock Text="{Binding Text}" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                         <TextBlock x:Name="uiLoginOthers" FontSize="18" Opacity="0.6" HorizontalAlignment="Center" Margin="0,8,0,0" />
                     </StackPanel>
                 </Panel>

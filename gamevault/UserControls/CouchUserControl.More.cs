@@ -24,7 +24,7 @@ using System.Threading.Tasks;
 namespace gamevault.UserControls
 {
     /// <summary>The menus of the living-room mode.</summary>
-    internal enum CouchMenu { Main, Quick, Filter, Settings, Stats, Achievements, Custom, Downloads, Challenge, Friends, News, InstallLocation, Updates, Handoff, States, Tonight, Chats, Chat, QuickReply }
+    internal enum CouchMenu { Main, Quick, Filter, Settings, Stats, Achievements, Custom, Downloads, Challenge, Friends, News, InstallLocation, Updates, Handoff, States, Tonight, Chats, Chat, QuickReply, Journey, Captures }
 
     /// <summary>
     /// The menu shown over a game (Start + Back, Windows): a small window always in front, moved through with the
@@ -296,6 +296,7 @@ namespace gamevault.UserControls
             CouchMenu.Chats => Loc.T("Messages"),
             CouchMenu.Chat => ChatTitle(chatOpen ?? ""),
             CouchMenu.QuickReply => Loc.T("A quick answer"),
+            CouchMenu.Journey => Loc.T("My journey"),
             _ => Loc.T("Living-room mode"),
         };
 
@@ -349,6 +350,12 @@ namespace gamevault.UserControls
                 takingOver.Cancel();
                 return true;
             }
+            if (inMenu && command == CouchCommand.Back && menu == CouchMenu.Captures)
+            {
+                Play(CouchSound.Back);
+                LeaveCaptures();
+                return true;
+            }
             if (inMenu && command == CouchCommand.Back && menu is CouchMenu.Chat or CouchMenu.QuickReply)
             {
                 Play(CouchSound.Back);
@@ -400,15 +407,18 @@ namespace gamevault.UserControls
                 CouchMenu.Chats => ChatsLines(),
                 CouchMenu.Chat => ChatLines(),
                 CouchMenu.QuickReply => QuickReplyLines(),
+                CouchMenu.Journey => JourneyLines(),
+                CouchMenu.Captures => captureLines.ToList<CouchLine>(),
                 _ => MainLines(),
             };
             Navigator.MenuCount = MenuLines.Count;
             // The downloads and the installation have their own screens; the others are a list of lines
-            foreach (ItemsControl lines in new ItemsControl[] { uiMenuLines, uiDownloadLines, uiPlaceLines })
+            foreach (ItemsControl lines in new ItemsControl[] { uiMenuLines, uiDownloadLines, uiPlaceLines, uiCaptureLines })
                 lines.ItemsSource = lines == MenuItems ? MenuLines : null;
             uiMenuBox.IsVisible = MenuPanel == uiMenuBox;
             uiDownloadsBoard.IsVisible = MenuPanel == uiDownloadsBoard;
             uiPlaceBoard.IsVisible = MenuPanel == uiPlaceBoard;
+            uiCapturesBoard.IsVisible = MenuPanel == uiCapturesBoard;
             // A list of achievements needs the width of their descriptions
             PlaceMenu();
             uiMenuScroll.Offset = default;
@@ -419,6 +429,7 @@ namespace gamevault.UserControls
         {
             CouchMenu.Downloads => uiDownloadsBoard,
             CouchMenu.InstallLocation => uiPlaceBoard,
+            CouchMenu.Captures => uiCapturesBoard,
             _ => uiMenuBox,
         };
 
@@ -426,6 +437,7 @@ namespace gamevault.UserControls
         {
             CouchMenu.Downloads => uiDownloadLines,
             CouchMenu.InstallLocation => uiPlaceLines,
+            CouchMenu.Captures => uiCaptureLines,
             _ => uiMenuLines,
         };
 
@@ -434,6 +446,13 @@ namespace gamevault.UserControls
         {
             if (menu == CouchMenu.InstallLocation)
                 return new[] { new CouchStat("A", Loc.T("Install here")), new CouchStat("Y", Loc.T("Ask each time")), new CouchStat("B", Loc.T("Cancel")) };
+            if (menu == CouchMenu.Captures)
+            {
+                var hints = new List<CouchStat> { new("LB RB", Loc.T("Other captures")), new("B", Loc.T("Back")) };
+                if (Navigator.MenuLine < captureLines.Count && captureLines[Navigator.MenuLine].OpensOutside)
+                    hints.Insert(0, new CouchStat("A", Loc.T("Open")));
+                return hints.ToArray();
+            }
             if (menu == CouchMenu.Downloads)
             {
                 var hints = new List<CouchStat>();
@@ -955,6 +974,19 @@ namespace gamevault.UserControls
         }
 
         private void ShowSaverGame(Random? random)
+        {
+            if (Settings.SaverShows != "captures")
+            {
+                ShowSaverItem(random);
+                return;
+            }
+            // The clock alone while the first one is read, then the one before
+            if (curtain != Curtain.Saver)
+                ShowCurtain(Curtain.Saver, null, "", "");
+            _ = ShowSaverCaptureAsync(random);
+        }
+
+        private void ShowSaverItem(Random? random)
         {
             // The library's games have a large picture; the retro ones when there are no others
             var pool = all.Where(i => i.Pc != null).ToList();

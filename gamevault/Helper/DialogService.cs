@@ -39,6 +39,8 @@ namespace gamevault.Helper
         public string FirstAuxiliaryButtonText { get; set; } = "Cancel";
         public string SecondAuxiliaryButtonText { get; set; } = "Cancel";
         public string DefaultText { get; set; } = "";
+        /// <summary>The text typed is a password: dots.</summary>
+        public bool IsPassword { get; set; }
         public bool AnimateHide { get; set; }
         public bool AnimateShow { get; set; }
         public double DialogMessageFontSize { get; set; } = double.NaN;
@@ -159,6 +161,7 @@ namespace gamevault.Helper
                 FirstAuxiliaryButtonText = Loc.T(settings.FirstAuxiliaryButtonText),
                 SecondAuxiliaryButtonText = Loc.T(settings.SecondAuxiliaryButtonText),
                 DefaultText = settings.DefaultText,
+                IsPassword = settings.IsPassword,
                 AnimateHide = settings.AnimateHide,
                 AnimateShow = settings.AnimateShow,
                 DialogMessageFontSize = settings.DialogMessageFontSize,
@@ -173,7 +176,7 @@ namespace gamevault.Helper
         {
             var tcs = new TaskCompletionSource<DialogOutcome>();
 
-            TextBox? inputBox = input ? new TextBox { Text = settings.DefaultText, Margin = new Thickness(0, 15, 0, 0), MinWidth = 300 } : null;
+            TextBox? inputBox = input ? new TextBox { Text = settings.DefaultText, PasswordChar = settings.IsPassword ? '●' : '\0', Margin = new Thickness(0, 15, 0, 0), MinWidth = 300 } : null;
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 10, Margin = new Thickness(0, 22, 0, 0) };
 
