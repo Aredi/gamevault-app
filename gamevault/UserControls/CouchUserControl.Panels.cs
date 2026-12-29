@@ -270,13 +270,13 @@ namespace gamevault.UserControls
 
         // --- The friends ---
 
-        private static User[]? users;
+        private User[]? users;
 
         private async Task OpenFriendsAsync()
         {
             try
             {
-                users ??= JsonSerializer.Deserialize<User[]>(await WebHelper.GetAsync($"{SettingsViewModel.Instance.ServerUrl}/api/users"));
+                users = JsonSerializer.Deserialize<User[]>(await WebHelper.GetAsync($"{SettingsViewModel.Instance.ServerUrl}/api/users"));
                 await PresenceConverter.LoadTitlesAsync();
             }
             catch (Exception ex) { Log.Ignored(ex); }

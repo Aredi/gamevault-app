@@ -98,9 +98,9 @@ namespace gamevault.UserControls
             try
             {
                 int count = Tabs[tab].Items.Count;
-                // At least two turns' worth of steps (or 24), ending on the game drawn
-                int steps = Math.Max(24, count) + 1;
-                int start = (target - steps + count * 100) % count;
+                // Always as many steps (some 3 seconds, however many games), ending on the game drawn
+                const int steps = 25;
+                int start = ((target - steps) % count + count) % count;
                 for (int i = 1; i <= steps && spinning; i++)
                 {
                     CouchItem? before = Current;

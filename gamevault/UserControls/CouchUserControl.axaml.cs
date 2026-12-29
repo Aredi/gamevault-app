@@ -275,6 +275,9 @@ namespace gamevault.UserControls
             audio = null;
             StopEditing();
             StopTrailer();
+            // The timer that would stop them is stopped: they would be heard on the desktop
+            CloseFullTrailer();
+            StopTheme();
             uiLogin.IsVisible = false;
             CloseOverlay();
             HideCurtain();
@@ -958,6 +961,7 @@ namespace gamevault.UserControls
                 if (generation != backGeneration)
                     return;
                 ShowBack(item);
+                PrepareTheme();
                 _ = PrepareLogosAsync(generation);
             }, TimeSpan.FromMilliseconds(220));
         }
@@ -1292,15 +1296,12 @@ namespace gamevault.UserControls
             HashSet<int>? installed = null;
             RefreshMore();
             bool changed = false;
-            // The tab shown, and what was installed or removed from elsewhere: a download goes on while another tab is looked at.
-            // (Not every retro game: each is looked for on the disk.)
-            var toCheck = (Navigator.Tab < Tabs.Count ? Tabs[Navigator.Tab].Items : new())
-                .Concat(all.Where(i => i.Pc != null || installsChanged.Contains(i.Retro!.Id))).Distinct().ToList();
+            // What was installed or removed, whatever the tab shown: a download goes on while another one is looked at.
+            // (Only the retro games said to have changed: each is looked for on the disk, all its files listed.)
+            var toCheck = all.Where(i => i.Pc != null || installsChanged.Contains(i.Retro!.Id)).ToList();
             installsChanged.Clear();
             foreach (CouchItem item in toCheck)
             {
-                if (item.IsTile)
-                    continue;
                 bool now = item.Retro?.Installed ?? (installed ??= InstalledPc()).Contains(item.Pc!.ID);
                 if (now == item.Installed)
                     continue;

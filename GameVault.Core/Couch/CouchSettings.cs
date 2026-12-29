@@ -203,7 +203,9 @@ namespace GameVault.Core.Couch
             }
             string n = name ?? "";
             bool Has(string part) => n.Contains(part, StringComparison.OrdinalIgnoreCase);
-            if (Has("PS3") || Has("PS4") || Has("PS5") || Has("DualShock") || Has("DualSense") || Has("PlayStation") || Has("Sony"))
+            if (Has("PS3") || Has("PS4") || Has("PS5") || Has("DualShock") || Has("DualSense") || Has("PlayStation") || Has("Sony")
+                // A PlayStation 4 one's whole name on Android and Linux ("Xbox Wireless Controller" is not one)
+                || n.Equals("Wireless Controller", StringComparison.OrdinalIgnoreCase))
                 return CouchSettings.PlayStation;
             if (Has("Nintendo") || Has("Switch") || Has("Joy-Con") || Has("Pro Controller"))
                 return CouchSettings.Switch;

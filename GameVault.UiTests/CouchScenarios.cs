@@ -912,6 +912,174 @@ namespace GameVault.UiTests
         }
 
         [AvaloniaFact]
+        public async Task TheRoulette_LastsAsLong_HoweverManyGames()
+        {
+            await TestSession.GetAsync();
+            var games = Enumerable.Range(0, 200).Select(i => new Game { ID = 98000 + i, Title = $"Roulette {i:000}", SortTitle = $"roulette {i:000}", Type = GameType.WINDOWS_PORTABLE }).ToList();
+            var couch = new CouchUserControl();
+            var window = new Window { Width = 1920, Height = 1080, Content = couch };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                couch.Settings = new CouchSettings();
+                couch.Show(games, new List<RetroGame>());
+                couch.Played.Clear();
+                couch.OpenRandom(new Random(5));
+                await TestSession.WaitUntil(() => couch.uiDetails.IsVisible, TimeSpan.FromSeconds(15), "the roulette's game");
+                Assert.Equal(25, couch.Played.Count(p => p == CouchSound.Move));
+                // On the game drawn
+                Assert.Equal(new Random(5).Next(games.Count), couch.Navigator.Index);
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public async Task TheGamesPassedThrough_AskNoTheme_OnlyTheOneStayedOn()
+        {
+            var session = await TestSession.GetAsync();
+            List<Game> games = Games(session);
+            var asked = new List<string>();
+            GameThemes.Instead = search =>
+            {
+                asked.Add(search);
+                return Task.FromResult<string?>(null);
+            };
+            var couch = new CouchUserControl();
+            var window = new Window { Width = 1920, Height = 1080, Content = couch };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                couch.Settings = new CouchSettings();
+                couch.Show(games, Retro());
+                while (couch.Tabs[couch.Navigator.Tab].Name != Loc.T("Library"))
+                    couch.Handle(CouchCommand.NextTab);
+                for (int i = 0; i < 5; i++)
+                    couch.Handle(CouchCommand.Right);
+                Assert.Empty(asked);
+                await Task.Delay(600);
+                // Where no web player can play it, not even that one
+                Assert.Equal(gamevault.Helper.Platform.PlatformInfo.HasWebView ? new[] { "Night Harbor main theme" } : Array.Empty<string>(), asked);
+            }
+            finally
+            {
+                GameThemes.Instead = null;
+                window.Close();
+                foreach (Game game in games)
+                    session.Server.RemoveGame(game.ID);
+            }
+        }
+
+        [AvaloniaFact]
+        public async Task TheMode_LeftWhileATrailerIsWatched_StopsIt()
+        {
+            await TestSession.GetAsync();
+            var couch = new CouchUserControl();
+            var window = new Window { Width = 1920, Height = 1080, Content = couch };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                couch.Settings = new CouchSettings();
+                couch.Show(Array.Empty<Game>(), Retro());
+                await couch.OpenFullTrailerAsync("https://videos.invalid/astral.mp4");
+                Assert.True(couch.FullTrailerShown);
+                couch.Close();
+                Assert.False(couch.FullTrailerShown);
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public async Task TheFriends_AreAskedAgainEachTime_NotKeptFromAnotherServer()
+        {
+            var session = await TestSession.GetAsync();
+            var before = session.Server.Users.ToArray();
+            SanctuaryService.Current = session.Server.Url;
+            var couch = new CouchUserControl();
+            var window = new Window { Width = 1920, Height = 1080, Content = couch };
+            async Task<List<string>> Friends()
+            {
+                couch.Navigator.Select(0, couch.Tabs[0].Items.FindIndex(i => i.Key == "tile:friends"));
+                couch.Handle(CouchCommand.Accept);
+                await TestSession.WaitUntil(() => couch.Menu == CouchMenu.Friends && couch.uiMenu.IsVisible, TimeSpan.FromSeconds(10), "the friends");
+                var names = couch.MenuLines.Select(l => l.Text).ToList();
+                couch.Handle(CouchCommand.Back);
+                return names;
+            }
+            void Players(User friend)
+            {
+                session.Server.Users.Clear();
+                session.Server.Users[1] = FakeGameVaultServer.Admin;
+                session.Server.Users[friend.ID] = friend;
+            }
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                couch.Settings = new CouchSettings();
+                couch.Show(Array.Empty<Game>(), Retro());
+                Players(new User { ID = 2, Username = "Léa", Role = PERMISSION_ROLE.USER, Activated = true });
+                Assert.Contains("Léa", await Friends());
+                Players(new User { ID = 3, Username = "Malik", Role = PERMISSION_ROLE.USER, Activated = true });
+                List<string> now = await Friends();
+                Assert.Contains("Malik", now);
+                Assert.DoesNotContain("Léa", now);
+            }
+            finally
+            {
+                window.Close();
+                SanctuaryService.Current = SanctuaryService.Url;
+                session.Server.Users.Clear();
+                foreach (var (id, user) in before)
+                    session.Server.Users[id] = user;
+            }
+        }
+
+        [AvaloniaFact]
+        public async Task TheConsoleShown_IsNotReadOnTheDiskAtEachRefresh_OnlyWhatChanged()
+        {
+            await TestSession.GetAsync();
+            var nes = new RetroPlatform { Slug = "nes", Name = "NES" };
+            var kirby = new RetroGame { Id = 9511, Name = "Kirby", FileName = "Kirby.nes", Platform = nes };
+            string folder = RetroService.Folder(kirby, SettingsViewModel.Instance.RootDirectories![0].Uri);
+            var couch = new CouchUserControl();
+            var window = new Window { Width = 1920, Height = 1080, Content = couch };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                couch.Settings = new CouchSettings();
+                couch.Show(Array.Empty<Game>(), new List<RetroGame> { kirby });
+                couch.Navigator.Select(couch.Tabs.FindIndex(t => t.Name == nes.Name), 0);
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "Kirby.nes"), "rom");
+                couch.Refresh();
+                Assert.False(couch.Current!.Installed);
+                RetroService.NotifyInstallChanged(kirby);
+                Dispatcher.UIThread.RunJobs();
+                couch.Refresh();
+                Assert.True(couch.Current!.Installed);
+            }
+            finally
+            {
+                window.Close();
+                if (Directory.Exists(folder))
+                    Directory.Delete(folder, true);
+            }
+        }
+
+        [AvaloniaFact]
+        public void AnXboxGamepadOnAndroid_IsNamedAsOne()
+        {
+            gamevault.Helper.Platform.MobileGamepad.Key(CouchButtons.A, true, "Xbox Wireless Controller");
+            Assert.Equal(CouchSettings.Xbox, gamevault.Helper.Platform.MobileGamepad.Kind);
+            gamevault.Helper.Platform.MobileGamepad.Key(CouchButtons.A, false, "Xbox Wireless Controller");
+            gamevault.Helper.Platform.MobileGamepad.TakeHeld();
+        }
+
+        [AvaloniaFact]
         public async Task ADownloadThatEnds_WhileAnotherTabIsShown_ComesInTheInstalledGames()
         {
             var session = await TestSession.GetAsync();
@@ -1642,6 +1810,13 @@ namespace GameVault.UiTests
                 couch.Settings.Performance = true;
                 couch.KeepTheme();
                 await Task.Delay(200);
+                Assert.Null(couch.ThemePlaying);
+
+                // The mode left: its theme is not heard on the desktop
+                couch.Settings.Performance = false;
+                couch.KeepTheme();
+                await TestSession.WaitUntil(() => couch.ThemePlaying != null, TimeSpan.FromSeconds(5), "the theme again");
+                couch.Close();
                 Assert.Null(couch.ThemePlaying);
 
                 // A retro game's search names its console; the player's page plays the sound alone, looped

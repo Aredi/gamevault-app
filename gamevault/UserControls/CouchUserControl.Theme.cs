@@ -40,8 +40,18 @@ namespace gamevault.UserControls
             StopTheme();
             themeItem = game;
             themeWait.Restart();
-            // Its sound's address asked at once: ready when the moment has passed
-            if (game != null && Settings.Themes && !Settings.Performance && !themeless.Contains(game.Key))
+        }
+
+        /// <summary>A theme can be heard: the themes and the sounds on, not the light mode, a web player to play it.</summary>
+        private bool ThemesOn => Settings.Themes && !Settings.Performance && SoundsOn && PlatformInfo.HasWebView;
+
+        /// <summary>
+        /// The player stayed on the game a little: its sound's address is asked, ready when the theme starts. Not for each
+        /// game passed through (a held direction, the roulette): YouTube would be asked ten times a second.
+        /// </summary>
+        private void PrepareTheme()
+        {
+            if (themeItem is CouchItem game && ThemesOn && !themeless.Contains(game.Key))
                 _ = GameThemes.SoundOfAsync(SearchOf(game));
         }
 
@@ -56,7 +66,7 @@ namespace gamevault.UserControls
             try
             {
                 await Task.Delay(after);
-                if (!Settings.Themes || Settings.Performance)
+                if (!ThemesOn)
                     return;
                 var (pc, retro) = await ReadGamesAsync();
                 HashSet<int> installed = InstalledPc();
@@ -71,7 +81,7 @@ namespace gamevault.UserControls
             catch (Exception ex) { Log.Ignored(ex); }
         }
 
-        private bool ThemeMayPlay => themeItem != null && Settings.Themes && !Settings.Performance && SoundsOn && IsVisible
+        private bool ThemeMayPlay => themeItem != null && ThemesOn && IsVisible
             && !LoginShown && playing == null && curtain == Curtain.None && MainWindowViewModel.Instance.Popup == null
             && !TrailerHeard && TopLevel.GetTopLevel(this) is Window { IsActive: true };
 
@@ -95,7 +105,7 @@ namespace gamevault.UserControls
 
         private async Task StartThemeAsync(CouchItem item)
         {
-            if (themeStarting || !PlatformInfo.HasWebView)
+            if (themeStarting)
                 return;
             themeStarting = true;
             try

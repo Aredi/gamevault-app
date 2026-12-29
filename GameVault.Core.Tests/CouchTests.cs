@@ -321,6 +321,9 @@ namespace GameVault.Core.Tests
             Assert.Equal(CouchSettings.Switch, CouchGlyphs.KindOf(0, "Nintendo Switch Pro Controller"));
             Assert.Equal(CouchSettings.Xbox, CouchGlyphs.KindOf(0, "8BitDo SN30 Pro"));
             Assert.Equal(CouchSettings.Xbox, CouchGlyphs.KindOf(0, null));
+            // Android's names: an Xbox one says "Wireless Controller" too, a PlayStation 4 one says only that
+            Assert.Equal(CouchSettings.Xbox, CouchGlyphs.KindOf(0, "Xbox Wireless Controller"));
+            Assert.Equal(CouchSettings.PlayStation, CouchGlyphs.KindOf(0, "Wireless Controller"));
 
             Assert.Equal(CouchSettings.PlayStation, CouchGlyphs.Resolve(CouchSettings.Auto, CouchSettings.PlayStation));
             Assert.Equal(CouchSettings.Xbox, CouchGlyphs.Resolve(CouchSettings.Auto, null));
