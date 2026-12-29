@@ -128,6 +128,8 @@ namespace GameVault.UiTests
         public ConcurrentQueue<string> ResumeSaid { get; } = new();
         /// <summary>The takeover asked by this client (to its "toDevice"), its status moved on by the test; refused with this error when set.</summary>
         public Dictionary<string, object?>? ResumeHandoff { get; set; }
+        /// <summary>The renewal of the session "slow" is answered once this is over.</summary>
+        public TaskCompletionSource SlowRefresh { get; set; } = new();
         public string? ResumeRefusal { get; set; }
         /// <summary>A takeover this device has to do (its id → the asking device's name), and the answers it gave.</summary>
         public (string Device, string Id, string ToName)? ResumePending { get; set; }
@@ -420,6 +422,12 @@ namespace GameVault.UiTests
                     await Json(response, new { id = "1", access_token = "access", refresh_token = "refresh" });
                 else if (path == "/api/auth/refresh" && request.Headers["Authorization"] == "Bearer expired")
                     response.StatusCode = 401;
+                // A renewal the test lets go when it wants
+                else if (path == "/api/auth/refresh" && request.Headers["Authorization"] == "Bearer slow")
+                {
+                    await SlowRefresh.Task;
+                    await Json(response, new { id = "1", access_token = "access", refresh_token = "of-the-profile-before" });
+                }
                 else if (path == "/api/auth/refresh")
                     await Json(response, new { id = "1", access_token = "access", refresh_token = "refresh" });
                 else if (path == "/api/users/me")

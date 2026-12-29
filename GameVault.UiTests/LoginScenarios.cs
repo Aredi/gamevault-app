@@ -65,6 +65,33 @@ namespace GameVault.UiTests
         }
 
         [AvaloniaFact]
+        public async Task ARenewalThatEndsAfterAChangeOfProfile_IsNotTheNewProfiles()
+        {
+            var session = await TestSession.GetAsync();
+            session.Server.SlowRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var client = new SSOHttpClient { ServerUrl = session.Server.Url, UserName = "admin", Password = "admin-password" };
+            client.InjectTokens("old", "slow");
+            Task<HttpResponseMessage> before = client.GetAsync($"{session.Server.Url}/api/users/me");
+            await Task.Delay(300);
+            Assert.False(before.IsCompleted);
+
+            // Another profile, whose saved password was removed: refused, not signed in with the renewal of the one before
+            client.Reset();
+            client.Password = "";
+            session.Server.SlowRefresh.SetResult();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => before);
+            Assert.Equal("", client.GetRefreshToken());
+            await Assert.ThrowsAnyAsync<Exception>(() => client.GetAsync($"{session.Server.Url}/api/users/me"));
+            Assert.Equal("", client.GetRefreshToken());
+
+            // With its password: its own sign-in
+            client.Password = "admin-password";
+            using var response = await client.GetAsync($"{session.Server.Url}/api/users/me");
+            Assert.True(response.IsSuccessStatusCode);
+            Assert.Equal("refresh", client.GetRefreshToken());
+        }
+
+        [AvaloniaFact]
         public async Task ARefreshAfterSigningOut_DoesNotSaveTheSessionAgain()
         {
             var session = await TestSession.GetAsync();

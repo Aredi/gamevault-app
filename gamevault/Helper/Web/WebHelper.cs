@@ -34,10 +34,11 @@ namespace gamevault.Helper
         static WebHelper() { }
         internal static void SetCredentials(string serverUrl, string username, string password)
         {
-            HttpClient.Reset();
             HttpClient.ServerUrl = serverUrl;
             HttpClient.UserName = username;
             HttpClient.Password = password;
+            // Last: a sign-in that begins meanwhile is of the former session, and not kept
+            HttpClient.Reset();
         }
         internal static string[] GetCredentials() => new[] { HttpClient.UserName, HttpClient.Password };
         internal static void OverrideCredentials(string username, string password)

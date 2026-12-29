@@ -47,13 +47,46 @@ namespace gamevault.Helper
         {
             return _refreshToken;
         }
+        /// <summary>Another sign-in begins: what one before it still waits for (a renewal asked a moment ago) is not kept.</summary>
         public void Reset()
         {
-            _accessToken = "";
-            _refreshToken = "";
+            lock (signInLock)
+            {
+                session++;
+                signingIn = null;
+                _accessToken = "";
+                _refreshToken = "";
+            }
         }
-        public async Task<bool> LoginBasicAuthAsync(string username, string password)
+
+        /// <summary>The sign-ins since the start, to tell the answer meant for one before the last.</summary>
+        private int session;
+
+        /// <summary>
+        /// The tokens the server gave to this sign-in. After a change of profile they are the former one's: the new profile
+        /// would act, and be saved, as the player before.
+        /// </summary>
+        private void Keep(int of, AuthResponse? auth)
         {
+            lock (signInLock)
+            {
+                CheckSession(of);
+                _accessToken = auth?.AccessToken;
+                _refreshToken = auth?.RefreshToken;
+                // Without it the new token counts as expired and is refreshed at once
+                nextTokenRefresh = GetNextTokenRefresh(_accessToken);
+            }
+        }
+
+        private void CheckSession(int of)
+        {
+            if (of != session)
+                throw new InvalidOperationException(Loc.T("Failed to refresh token."));
+        }
+
+        private async Task LoginBasicAuthAsync(string username, string password, int of)
+        {
+            CheckSession(of);
             var authValue = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{username}:{password}"));
             using var request = new HttpRequestMessage(HttpMethod.Get, $"{ServerUrl}/api/auth/basic/login");
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic", authValue);
@@ -61,13 +94,7 @@ namespace gamevault.Helper
             using var response = await _httpClient.SendAsync(request);
             await WebExceptionHelper.EnsureSuccessStatusCode(response);
             var responseContent = await response.Content.ReadAsStringAsync();
-            var json = JsonSerializer.Deserialize<AuthResponse>(responseContent);
-
-            _accessToken = json?.AccessToken;
-            _refreshToken = json?.RefreshToken;
-            // Without it the new token counts as expired and is refreshed at once
-            nextTokenRefresh = GetNextTokenRefresh(_accessToken);
-            return true;
+            Keep(of, JsonSerializer.Deserialize<AuthResponse>(responseContent));
         }
 
         /// <summary>A request to another service that checks the GameVault sign-in (the uploader), without the 20 s limit.</summary>
@@ -94,11 +121,17 @@ namespace gamevault.Helper
             if (!string.IsNullOrEmpty(_accessToken) && !IsTokenExpired())
                 return;
             Task task;
+            int mine;
             lock (signInLock)
-                task = signingIn ??= SignInAsync();
+            {
+                mine = session;
+                task = signingIn ??= SignInAsync(mine);
+            }
             try
             {
                 await task;
+                // A request of the profile before is not sent with the new one's sign-in
+                CheckSession(mine);
             }
             finally
             {
@@ -108,16 +141,16 @@ namespace gamevault.Helper
             }
         }
 
-        private async Task SignInAsync()
+        private async Task SignInAsync(int of)
         {
             if (string.IsNullOrEmpty(_accessToken))
-                await LoginBasicAuthAsync(UserName, Password);
-            if (IsTokenExpired() && !await RefreshTokenAsync())
+                await LoginBasicAuthAsync(UserName, Password, of);
+            if (IsTokenExpired() && !await RefreshTokenAsync(of))
             {
                 // The session ran out (a PC asleep for days): signed in again with the saved password
                 if (string.IsNullOrEmpty(Password))
                     throw new InvalidOperationException(Loc.T("Failed to refresh token."));
-                await LoginBasicAuthAsync(UserName, Password);
+                await LoginBasicAuthAsync(UserName, Password, of);
             }
         }
 
@@ -149,7 +182,7 @@ namespace gamevault.Helper
         public Task<HttpResponseMessage> DeleteAsync(string url, List<RequestHeader>? additionalHeaders = null) =>
             SendAsync(new HttpRequestMessage(HttpMethod.Delete, url), additionalHeaders);
 
-        private async Task<bool> RefreshTokenAsync()
+        private async Task<bool> RefreshTokenAsync(int of)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{ServerUrl}/api/auth/refresh")
             {
@@ -161,11 +194,7 @@ namespace gamevault.Helper
             if (!response.IsSuccessStatusCode) return false;
 
             var responseContent = await response.Content.ReadAsStringAsync();
-            var json = JsonSerializer.Deserialize<AuthResponse>(responseContent);
-
-            _accessToken = json?.AccessToken;
-            _refreshToken = json?.RefreshToken;
-            nextTokenRefresh = GetNextTokenRefresh(_accessToken);
+            Keep(of, JsonSerializer.Deserialize<AuthResponse>(responseContent));
             // Saved too: a reconnection after a network cut signs in with it, the one of the sign in may have expired (SSO: no password to fall back on)
             // Only replaces a saved one: a sign out deletes it, a refresh during or after it must not bring it back
             if (!string.IsNullOrEmpty(_refreshToken) && LoginManager.Instance.GetUserProfile()?.UserConfigFile is string config)
