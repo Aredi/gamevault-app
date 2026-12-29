@@ -340,23 +340,28 @@ namespace gamevault.UserControls
         /// <summary>Every setting back to the usual one (the applications kept); the ones before kept aside to come back to.</summary>
         internal void ResetSettings()
         {
-            Settings.Save(BackupFile);
-            Settings = Settings.Reset();
-            shownPack = "";
-            SaveSettings();
-            ApplyLook();
-            Reshow();
+            CouchSettings usual = Settings.Reset();
+            // Put back twice: the ones kept the first time are not replaced by the usual ones
+            if (JsonSerializer.Serialize(Settings) != JsonSerializer.Serialize(usual))
+                Settings.Save(BackupFile);
+            Use(usual);
         }
 
         internal void RestoreSettings()
         {
             if (!HasBackup)
                 return;
-            Settings = CouchSettings.Load(BackupFile);
+            CouchSettings before = CouchSettings.Load(BackupFile);
             File.Delete(BackupFile);
+            Use(before);
+        }
+
+        /// <summary>All the settings at once: the screen follows, its background drawn again.</summary>
+        private void Use(CouchSettings chosen)
+        {
             shownPack = "";
+            Settings = chosen;
             SaveSettings();
-            ApplyLook();
             Reshow();
         }
     }

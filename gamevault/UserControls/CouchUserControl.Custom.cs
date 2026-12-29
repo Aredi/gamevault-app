@@ -119,7 +119,7 @@ namespace gamevault.UserControls
             // Dark under the texts: at the left, or at the bottom
             uiDetailShade.Background = new LinearGradientBrush
             {
-                StartPoint = new RelativePoint(0, centered ? 0 : 0, RelativeUnit.Relative),
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
                 EndPoint = new RelativePoint(centered ? 0 : 1, centered ? 1 : 0, RelativeUnit.Relative),
                 GradientStops =
                 {

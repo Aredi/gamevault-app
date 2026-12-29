@@ -1020,8 +1020,9 @@ namespace gamevault.UserControls
         /// <summary>At each reading of the gamepads, whatever window is in front.</summary>
         private void TickMore(CouchButtons held, bool listen)
         {
-            if (Settings.Mouse || mouseDown)
-                ApplyMouse(Settings.Mouse ? held : CouchButtons.None, Settings.Mouse ? gamepad!.RightStick : default);
+            bool mouse = MouseOn(listen);
+            if (mouse || mouseDown)
+                ApplyMouse(mouse ? held : CouchButtons.None, mouse ? gamepad!.RightStick : default);
             bool combo = IsCombo(held);
             if (combo && !comboHeld && OperatingSystem.IsWindows() && Settings.Overlay)
             {
@@ -1035,6 +1036,12 @@ namespace gamevault.UserControls
             }
             comboHeld = combo;
         }
+
+        /// <summary>
+        /// The right stick is the mouse: in the mode and over the other windows, but not while a game started from here
+        /// runs or was left behind (its camera moved twice, and the stick's click shot).
+        /// </summary>
+        internal bool MouseOn(bool inMode) => Settings.Mouse && (inMode || (playing == null && GameBehind == null));
 
         /// <summary>
         /// Start and Back together: both held now, or one held now and the other a moment ago (read every 33 ms behind a

@@ -42,7 +42,6 @@ namespace GameVault.Core.Couch
         public int Action { get; private set; }
         public int MenuLine { get; private set; }
 
-        public int TabCount => tabs.Count;
         public int Count => Tab < tabs.Count ? tabs[Tab].Count : 0;
         /// <summary>The selected game of the tab shown; -1 in an empty tab.</summary>
         public int Index => Count == 0 ? -1 : Math.Clamp(selected[Tab], 0, Count - 1);

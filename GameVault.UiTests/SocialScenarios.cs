@@ -36,6 +36,8 @@ namespace GameVault.UiTests
                 session.Server.SocialRecommendations.Add(new() { ["id"] = "r1", ["from"] = 2, ["fromName"] = "Mario", ["to"] = 1, ["note"] = "À deux c'est top",
                     ["game"] = new { kind = "pc", id = 793, title = "Warhammer Survivors" }, ["at"] = DateTime.UtcNow });
             var page = MainWindowViewModel.Instance.Activity;
+            // The client hides the page it leaves (a scenario before opened it): hidden, its lines would never be drawn here
+            page.IsVisible = true;
             var window = new Window { Width = 1200, Height = 800, Content = page };
             try
             {

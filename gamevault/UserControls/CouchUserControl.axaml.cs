@@ -94,10 +94,9 @@ namespace gamevault.UserControls
 
     public partial class CouchUserControl : UserControl
     {
-        // The place of a cover (larger than it: the selected one grows) and what is around the strip and the grid
-        // The place of a cover, as the customization sizes it
+        // The place of a cover (larger than it: the selected one grows), as the customization sizes it, and what is around the strip and the grid
         private double CardWidth = 208, CardHeight = 284;
-        private const double StripGap = 0, GridColumnGap = 2, GridRowGap = 2, Side = 84, GridTop = 8, GridBottom = 44;
+        private const double GridColumnGap = 2, GridRowGap = 2, Side = 84, GridTop = 8, GridBottom = 44;
 
         internal CouchNavigator Navigator { get; } = new();
         internal List<CouchTab> Tabs { get; private set; } = new();
@@ -162,19 +161,21 @@ namespace gamevault.UserControls
                 audio?.Play(sound);
         }
 
-        internal static bool SoundsOn
+        internal static bool SoundsOn { get => Kept(AppConfigKey.CouchSounds, true); set => Keep(AppConfigKey.CouchSounds, value); }
+
+        /// <summary>A yes or no of the client's settings; <paramref name="usual"/> until the player chose.</summary>
+        private static bool Kept(AppConfigKey key, bool usual)
         {
-            get
-            {
-                try { return Preferences.Get(AppConfigKey.CouchSounds, ProfileManager.ProfileConfigFile) != "0"; }
-                catch (Exception ex) { Log.Ignored(ex); return true; }
-            }
-            set
-            {
-                try { Preferences.Set(AppConfigKey.CouchSounds, value ? "1" : "0", ProfileManager.ProfileConfigFile); }
-                catch (Exception ex) { Log.Ignored(ex); }
-            }
+            try { return Preferences.Get(key, ProfileManager.ProfileConfigFile) switch { "1" => true, "0" => false, _ => usual }; }
+            catch (Exception ex) { Log.Ignored(ex); return usual; }
         }
+
+        private static void Keep(AppConfigKey key, bool value)
+        {
+            try { Preferences.Set(key, value ? "1" : "0", ProfileManager.ProfileConfigFile); }
+            catch (Exception ex) { Log.Ignored(ex); }
+        }
+
         private bool padListened = true;
         private readonly Stopwatch refreshClock = Stopwatch.StartNew();
         private CouchItem? shownBack;
@@ -507,7 +508,7 @@ namespace gamevault.UserControls
                 item.Pc.BookmarkedUsers = favorite ? new List<User> { LoginManager.Instance.GetCurrentUser()! } : new List<User>();
             }
             // The Favorites tab follows; the game's screen stays on its game
-            Show(all.Where(i => i.Pc != null).Select(i => i.Pc!), all.Where(i => i.Retro != null).Select(i => i.Retro!));
+            Reshow();
         }
 
         /// <summary>Removed from this PC, after the question the client always asks.</summary>
@@ -920,11 +921,11 @@ namespace gamevault.UserControls
             foreach (var (list, slide) in slides)
                 list.Transitions ??= slide;
             int index = Math.Max(0, Navigator.Index);
-            double x = Side + index * (CardWidth + StripGap) + CardWidth / 2 - uiStrip.Viewport.Width / 2;
+            double x = Side + index * CardWidth + CardWidth / 2 - uiStrip.Viewport.Width / 2;
             double y = GridTop + index / Navigator.Columns * (CardHeight + GridRowGap) + CardHeight / 2 - uiGrid.Viewport.Height / 2;
             // Not past its end: the strip's and the grid's lengths are known from their games
             int count = Navigator.Count, rows = (count + Navigator.Columns - 1) / Navigator.Columns;
-            double maxX = 2 * Side + count * CardWidth + Math.Max(0, count - 1) * StripGap - uiStrip.Viewport.Width;
+            double maxX = 2 * Side + count * CardWidth - uiStrip.Viewport.Width;
             double maxY = GridTop + GridBottom + rows * CardHeight + Math.Max(0, rows - 1) * GridRowGap - uiGrid.Viewport.Height;
             uiStrip.Offset = new Vector(Math.Clamp(x, 0, Math.Max(0, maxX)), 0);
             uiGrid.Offset = new Vector(0, Math.Clamp(y, 0, Math.Max(0, maxY)));
@@ -1162,11 +1163,7 @@ namespace gamevault.UserControls
         {
             try
             {
-                JsonElement rom = await RommAccount.RomAsync(retro.Id);
-                JsonElement me = default;
-                try { me = await RommAccount.MeAsync(); }
-                catch (Exception ex) { Log.Ignored(ex); }
-                var achievements = GameVault.Core.Retro.RommProgress.AchievementsOf(rom, me);
+                var achievements = await AchievementsNowAsync(retro);
                 if (achievements.Count == 0 || generation != detailGeneration)
                     return;
                 string earned = Loc.F("{0} of {1}", achievements.Count(a => a.Earned), achievements.Count);
@@ -1255,23 +1252,7 @@ namespace gamevault.UserControls
         }
 
         /// <summary>The client opens in the living-room mode: chosen (a PC plugged to the TV), or by default in Steam's Gaming Mode.</summary>
-        internal static bool StartsHere
-        {
-            get
-            {
-                try
-                {
-                    string chosen = Preferences.Get(AppConfigKey.CouchAtStart, ProfileManager.ProfileConfigFile);
-                    return chosen == "1" || (chosen != "0" && PlatformInfo.IsGamingMode);
-                }
-                catch (Exception ex) { Log.Ignored(ex); return false; }
-            }
-            set
-            {
-                try { Preferences.Set(AppConfigKey.CouchAtStart, value ? "1" : "0", ProfileManager.ProfileConfigFile); }
-                catch (Exception ex) { Log.Ignored(ex); }
-            }
-        }
+        internal static bool StartsHere { get => Kept(AppConfigKey.CouchAtStart, PlatformInfo.IsGamingMode); set => Keep(AppConfigKey.CouchAtStart, value); }
 
         private void ShowStatus(CouchItem item)
         {

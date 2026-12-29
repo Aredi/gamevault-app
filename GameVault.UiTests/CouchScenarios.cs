@@ -864,6 +864,17 @@ namespace GameVault.UiTests
                 couch.Handle(CouchCommand.Accept);
                 Assert.Equal((1, 1, 1), (resumed, quit, stayed));
 
+                // The mouse with the right stick: never over a game started from here or left behind
+                Assert.False(couch.MouseOn(inMode: true));
+                couch.Settings.Mouse = true;
+                Assert.True(couch.MouseOn(inMode: true) && couch.MouseOn(inMode: false));
+                couch.GameStarted(couch.Current!);
+                Assert.True(couch.MouseOn(inMode: true));
+                Assert.False(couch.MouseOn(inMode: false));
+                couch.GameClosed(bringBack: false);
+                Assert.True(couch.MouseOn(inMode: false));
+                couch.Settings.Mouse = false;
+
                 // The mouse with the right stick: nothing near its rest, fast at its end, what is under a pixel kept
                 (double X, double Y) rest = default;
                 Assert.Equal((0, 0), CouchUserControl.MouseStep((0.1, 0.05), ref rest));
@@ -2341,6 +2352,8 @@ namespace GameVault.UiTests
                 couch.ResetSettings();
                 Assert.Equal(("signature", "game"), (couch.Settings.Layout, couch.Settings.Background));
                 Assert.True(couch.HasBackup);
+                // Asked a second time: the ones before are still the player's
+                couch.ResetSettings();
                 couch.RestoreSettings();
                 Assert.Equal(("panel", "folder"), (couch.Settings.Layout, couch.Settings.Background));
                 Assert.False(couch.HasBackup);

@@ -82,9 +82,6 @@ namespace gamevault.Helper
             SetForegroundWindow(window);
         }
 
-        /// <summary>A window given back the foreground it had (a game's, under the menu over it).</summary>
-        internal static void GiveFront(IntPtr window) => SetForegroundWindow(window);
-
         public static void Volume(int direction)
         {
             try

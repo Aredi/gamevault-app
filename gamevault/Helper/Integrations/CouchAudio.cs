@@ -256,20 +256,8 @@ namespace gamevault.Helper
         {
             try
             {
-                if (OperatingSystem.IsWindows() && waves.Count > 0)
-                {
-                    // Stopped before its memory is given back
-                    PlaySound(IntPtr.Zero, IntPtr.Zero, 0);
-                    foreach (GCHandle wave in waves.Values)
-                        wave.Free();
-                    waves.Clear();
-                }
-                if (OperatingSystem.IsWindows() && musicOpen)
-                    mciSendString("close couchmusic", IntPtr.Zero, 0, IntPtr.Zero);
-                if (musicDevice != 0)
-                    close!(musicDevice);
-                musicDevice = 0;
-                musicOpen = musicPlaying = false;
+                ForgetSounds();
+                CloseMusic();
                 if (device != 0)
                     close!(device);
                 if (quit != null)
