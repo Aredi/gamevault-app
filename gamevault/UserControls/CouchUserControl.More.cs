@@ -24,7 +24,7 @@ using System.Threading.Tasks;
 namespace gamevault.UserControls
 {
     /// <summary>The menus of the living-room mode.</summary>
-    internal enum CouchMenu { Main, Quick, Filter, Settings, Stats, Achievements, Custom, Downloads, Challenge, Friends, News, InstallLocation }
+    internal enum CouchMenu { Main, Quick, Filter, Settings, Stats, Achievements, Custom, Downloads, Challenge, Friends, News, InstallLocation, Updates, Handoff, States, Tonight, Chats, Chat, QuickReply }
 
     /// <summary>
     /// The menu shown over a game (Start + Back, Windows): a small window always in front, moved through with the
@@ -132,6 +132,8 @@ namespace gamevault.UserControls
             DetachedFromVisualTree += (_, _) => MainWindowViewModel.Instance.PropertyChanged -= ClientSaid;
             AttachedToVisualTree += (_, _) => RetroService.InstallChanged += RetroInstallChanged;
             DetachedFromVisualTree += (_, _) => RetroService.InstallChanged -= RetroInstallChanged;
+            AttachedToVisualTree += (_, _) => { ListenToChat(true); Resume.Changed += HandoffChanged; };
+            DetachedFromVisualTree += (_, _) => { ListenToChat(false); Resume.Changed -= HandoffChanged; };
             // A library game's color comes when its cover is read
             uiAccentProbe.PropertyChanged += (_, e) =>
             {
@@ -190,10 +192,18 @@ namespace gamevault.UserControls
             }
             if (lastPlayed != null)
                 Add("resume", Loc.T("Resume"), lastPlayed.Title, () => Do(() => OpenGame(lastPlayed.Key)));
-            Add("random", Loc.T("A game at random"), Loc.T("Among the games installed here"), () => Do(() => OpenRandom()));
+            // A retro game left on another device
+            handoffShown = HandoffKey;
+            if (Handoff is { } session)
+                Add("handoff", Loc.T("Resume where you left off"), $"{session.Name} · {session.DeviceName}", () => Do(OpenHandoff));
+            Add("random", Loc.T("What to play tonight?"), Loc.T("Short, forgotten, never played: you choose"), OpenTonightAsync);
             // Read here, with the gamepad: the desktop's pages are not left for
             Add("challenge", Loc.T("Challenge of the week"), challengeText, OpenChallengeAsync);
             Add("friends", Loc.T("Friends"), FriendsText(), OpenFriendsAsync);
+            if (ChatService.Instance.IsAvailable)
+                Add("chat", Loc.T("Messages"), ChatText(), OpenChatsAsync);
+            if (updates.Count > 0)
+                Add("updates", Loc.T("Updates"), Loc.Plural(updates.Count, "{0} game to update", "{0} games to update"), () => Do(() => ShowMenu(CouchMenu.Updates)));
             Add("downloads", Loc.T("Downloads"), DownloadsText(), () => Do(() => ShowMenu(CouchMenu.Downloads)));
             Add("news", Loc.T("News"), Loc.T("What is new on the server"), OpenNewsAsync);
             Add("stats", Loc.T("Statistics"), Loc.T("Your games and your play time"), () => Do(() => ShowMenu(CouchMenu.Stats)));
@@ -279,6 +289,13 @@ namespace gamevault.UserControls
             CouchMenu.Friends => Loc.T("Friends"),
             CouchMenu.News => Loc.T("News"),
             CouchMenu.InstallLocation => Loc.T("Where should the game be installed?"),
+            CouchMenu.Updates => Loc.T("Updates"),
+            CouchMenu.Handoff => Loc.T("Resume where you left off"),
+            CouchMenu.States => Loc.T("Save states"),
+            CouchMenu.Tonight => Loc.T("What to play tonight?"),
+            CouchMenu.Chats => Loc.T("Messages"),
+            CouchMenu.Chat => ChatTitle(chatOpen ?? ""),
+            CouchMenu.QuickReply => Loc.T("A quick answer"),
             _ => Loc.T("Living-room mode"),
         };
 
@@ -325,6 +342,19 @@ namespace gamevault.UserControls
                 AnswerInstallLocation(string.Empty);
                 return true;
             }
+            // The takeover of a game is called off: it goes on there
+            if (inMenu && command is CouchCommand.Back or CouchCommand.Menu && menu == CouchMenu.Handoff && takingOver != null)
+            {
+                Play(CouchSound.Back);
+                takingOver.Cancel();
+                return true;
+            }
+            if (inMenu && command == CouchCommand.Back && menu is CouchMenu.Chat or CouchMenu.QuickReply)
+            {
+                Play(CouchSound.Back);
+                ShowMenu(menu == CouchMenu.Chat ? CouchMenu.Chats : CouchMenu.Chat);
+                return true;
+            }
             if (inMenu && command == CouchCommand.Back && menu is CouchMenu.Settings or CouchMenu.Stats or CouchMenu.Custom)
             {
                 Play(CouchSound.Back);
@@ -363,6 +393,13 @@ namespace gamevault.UserControls
                 CouchMenu.Friends => FriendsLines(),
                 CouchMenu.News => NewsLines(),
                 CouchMenu.InstallLocation => InstallLocationLines(),
+                CouchMenu.Updates => UpdatesLines(),
+                CouchMenu.Handoff => HandoffLines(),
+                CouchMenu.States => StatesLines(),
+                CouchMenu.Tonight => TonightLines(),
+                CouchMenu.Chats => ChatsLines(),
+                CouchMenu.Chat => ChatLines(),
+                CouchMenu.QuickReply => QuickReplyLines(),
                 _ => MainLines(),
             };
             Navigator.MenuCount = MenuLines.Count;
@@ -466,6 +503,9 @@ namespace gamevault.UserControls
             lines.Add(Power(Loc.T("Sleep"), Loc.T("Put this PC to sleep?"), CouchPower.Sleep));
             lines.Add(Power(Loc.T("Restart"), Loc.T("Restart this PC?"), CouchPower.Restart));
             lines.Add(Power(Loc.T("Shut down"), Loc.T("Shut this PC down?"), CouchPower.ShutDown));
+            // From a game's screen too, without going back to the home
+            if (ChatService.Instance.IsAvailable)
+                lines.Add(new CouchLine { Text = Loc.T("Messages"), Run = OpenChatsAsync });
             lines.Add(Line(Loc.T("Close"), CloseMenu));
             return lines;
         }
@@ -937,6 +977,9 @@ namespace gamevault.UserControls
                 idle.Restart();
             if (++refreshesMore % 6 != 0)
                 return;
+            // Each half minute, as the desktop's card: a game left on another device meanwhile
+            if (refreshesMore % 60 == 0 && front && playing == null)
+                _ = Resume.RefreshAsync();
             if (tiles.TryGetValue("friends", out CouchTile? friends))
                 friends.Subtitle = FriendsText();
             if (tiles.TryGetValue("downloads", out CouchTile? downloads))

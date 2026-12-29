@@ -274,13 +274,19 @@ namespace gamevault.UserControls
 
         private async Task OpenFriendsAsync()
         {
+            await LoadPlayersAsync();
+            ShowMenu(CouchMenu.Friends);
+        }
+
+        /// <summary>The players of the server, for the friends and the chat's names.</summary>
+        private async Task LoadPlayersAsync()
+        {
             try
             {
                 users = JsonSerializer.Deserialize<User[]>(await WebHelper.GetAsync($"{SettingsViewModel.Instance.ServerUrl}/api/users"));
                 await PresenceConverter.LoadTitlesAsync();
             }
             catch (Exception ex) { Log.Ignored(ex); }
-            ShowMenu(CouchMenu.Friends);
         }
 
         /// <summary>The players of the server, the ones playing first, then online, away, offline; A on one playing opens the game.</summary>

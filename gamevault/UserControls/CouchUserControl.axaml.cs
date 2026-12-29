@@ -43,6 +43,9 @@ namespace gamevault.UserControls
         private bool installed;
         public bool Installed { get => installed; set { if (installed != value) { installed = value; OnPropertyChanged(); } } }
 
+        /// <summary>A library game installed here, with a newer build on the server.</summary>
+        public bool HasUpdate { get; init; }
+
         private bool isSelected;
         public bool IsSelected { get => isSelected; set { if (isSelected != value) { isSelected = value; OnPropertyChanged(); } } }
     }
@@ -248,6 +251,7 @@ namespace gamevault.UserControls
             await LoadAsync();
             OpenStartTab();
             _ = LoadLevelAsync();
+            _ = Resume.RefreshAsync();
             // The game played last is known now: behind the login screen
             if (LoginShown)
                 ShowLoginBackground();
@@ -279,6 +283,7 @@ namespace gamevault.UserControls
             // The timer that would stop them is stopped: they would be heard on the desktop
             CloseFullTrailer();
             StopTheme();
+            takingOver?.Cancel();
             uiLogin.IsVisible = false;
             CloseOverlay();
             HideCurtain();
@@ -328,6 +333,7 @@ namespace gamevault.UserControls
                 }
                 var (pc, retro) = await ReadGamesAsync();
                 Show(pc, retro);
+                _ = LookForUpdatesAsync();
                 _ = LoadChallengeAsync();
             }
             finally { loading = false; }
@@ -343,8 +349,9 @@ namespace gamevault.UserControls
             {
                 string json = await WebHelper.GetAsync($"{SettingsViewModel.Instance.ServerUrl}/api/games?limit=-1");
                 foreach (Game game in JsonSerializer.Deserialize<PaginatedData<Game>>(json)?.Data ?? Array.Empty<Game>())
+                    // The server's over the one kept with the installation: its version may be newer
                     if (game.DeletedAt == null)
-                        pc.TryAdd(game.ID, game);
+                        pc[game.ID] = game;
             }
             catch (Exception ex)
             {
@@ -363,7 +370,7 @@ namespace gamevault.UserControls
         {
             HashSet<int> installed = InstalledPc();
             var records = InstallViewModel.Instance.PlayRecords;
-            List<CouchItem> pc = ByTitle(pcGames, g => g.SortTitle is { Length: > 0 } sort ? sort : g.Title ?? "").Select(g => new CouchItem { Pc = g, Installed = installed.Contains(g.ID) }).ToList();
+            List<CouchItem> pc = ByTitle(pcGames, g => g.SortTitle is { Length: > 0 } sort ? sort : g.Title ?? "").Select(g => new CouchItem { Pc = g, Installed = installed.Contains(g.ID), HasUpdate = installed.Contains(g.ID) && updates.Contains(g.ID) }).ToList();
             List<CouchItem> retro = ByTitle(retroGames, g => g.Name).Select(g => new CouchItem { Retro = g, Installed = g.Installed }).ToList();
 
             var tabs = new List<CouchTab>();
@@ -536,8 +543,13 @@ namespace gamevault.UserControls
                 tab = Tabs.FindIndex(t => t.Name == Loc.T("Library"));
             if (tab < 0 || Tabs[tab].Items.Count == 0)
                 return;
+            Reveal(tab, (random ?? Random.Shared).Next(Tabs[tab].Items.Count), spin);
+        }
+
+        /// <summary>A game drawn: the roulette stops on it, then its screen.</summary>
+        private void Reveal(int tab, int target, bool spin)
+        {
             Navigator.BackToList();
-            int target = (random ?? Random.Shared).Next(Tabs[tab].Items.Count);
             if (spin && Settings.Animations && !Settings.Performance && !spinning)
             {
                 Navigator.SelectTab(tab);
@@ -1153,6 +1165,8 @@ namespace gamevault.UserControls
             _ = ShowNameAsync(item, uiDetailLogo, uiDetailTitle, () => generation == detailGeneration, TimeSpan.Zero);
             if (item.Retro is RetroGame retro && RommAccount.IsLinked)
                 _ = ShowAchievementsAsync(item, retro, generation);
+            if (item.Retro is RetroGame saved)
+                _ = ShowStatesAsync(item, saved, generation);
             if (item.Pc != null)
                 _ = ShowFriendsAsync(item, generation);
             QueueTrailer(item);
@@ -1227,7 +1241,11 @@ namespace gamevault.UserControls
             {
                 Game game = item.Pc!;
                 if (item.Installed)
+                {
                     lines.Add(new CouchLine { Text = Loc.T("Play"), Run = () => { GameStarted(item); return InstallUserControl.PlayGame(game.ID); } });
+                    if (item.HasUpdate)
+                        lines.Add(new CouchLine { Text = UpdateText(game), Run = () => StartUpdateAsync(game) });
+                }
                 else
                 {
                     lines.Add(new CouchLine { Text = Loc.T("Install and play"), Run = () => MainWindowViewModel.Instance.Downloads.InstallAndPlay(game) });

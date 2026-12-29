@@ -326,20 +326,31 @@ namespace gamevault.Helper
         /// <summary>The game here: its page, then played (downloaded first when missing), the cloud's saves taken first.</summary>
         public static async Task<RetroGame?> ResumeHereAsync(Session session)
         {
-            var games = await MainWindowViewModel.Instance.Retro.AllGamesAsync();
-            if (games.FirstOrDefault(g => g.Id == session.RomId && g.Platform.Slug == session.Platform) is not RetroGame game)
-            {
-                MainWindowViewModel.Instance.AppBarText = Loc.T("This game is not in the retro games of this server.");
+            if (await FindAsync(session) is not RetroGame game)
                 return null;
-            }
             UserControls.RetroUserControl.OpenGame(game);
-            if (game.Busy)
+            await PlayHereAsync(game);
+            return game;
+        }
+
+        /// <summary>The session's game among this server's; null, and said, when it is not there.</summary>
+        internal static async Task<RetroGame?> FindAsync(Session session)
+        {
+            var games = await MainWindowViewModel.Instance.Retro.AllGamesAsync();
+            if (games.FirstOrDefault(g => g.Id == session.RomId && g.Platform.Slug == session.Platform) is RetroGame game)
                 return game;
+            MainWindowViewModel.Instance.AppBarText = Loc.T("This game is not in the retro games of this server.");
+            return null;
+        }
+
+        internal static async Task PlayHereAsync(RetroGame game)
+        {
+            if (game.Busy)
+                return;
             if (game.Installed)
                 await RetroPlay.PlayAsync(game);
             else
                 await RetroPlay.InstallAsync(game, playWhenDone: true);
-            return game;
         }
 
         public enum TakeOver { Ready, NotAnswered, Refused }

@@ -478,6 +478,12 @@
                                                     <Path Data="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14" Stroke="#F4F6FA" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round"
                                                           Width="17" Height="17" Stretch="Uniform" />
                                                 </Border>
+                                                <!-- A newer build on the server -->
+                                                <Border Width="34" Height="34" CornerRadius="17" Background="{DynamicResource Brush.Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
+                                                        IsVisible="{Binding HasUpdate}">
+                                                    <Path Data="M12 19V6m0 0l-5 5m5-5l5 5" Stroke="#F4F6FA" StrokeThickness="2.4" StrokeLineCap="Round" StrokeJoin="Round"
+                                                          Width="16" Height="16" Stretch="Uniform" />
+                                                </Border>
                                             </Panel>
                                         </Border>
                                         <Border Classes="couchGlow" CornerRadius="{DynamicResource Couch.Radius.Outer}" Margin="-4" BorderThickness="3" BorderBrush="#F4F6FA" IsVisible="{Binding IsSelected}" />
@@ -527,6 +533,8 @@
                                                 <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" />
                                                 <Path Grid.Column="2" Data="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14" Stroke="#F4F6FA" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round"
                                                       Width="18" Height="18" Stretch="Uniform" Opacity="0.7" VerticalAlignment="Center" IsVisible="{Binding !Installed}" />
+                                                <Path Grid.Column="2" Data="M12 19V6m0 0l-5 5m5-5l5 5" Stroke="{DynamicResource Brush.Accent}" StrokeThickness="2.6" StrokeLineCap="Round" StrokeJoin="Round"
+                                                      Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" IsVisible="{Binding HasUpdate}" />
                                             </Grid>
                                         </Border>
                                     </DataTemplate>

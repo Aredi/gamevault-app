@@ -713,7 +713,9 @@ namespace GameVault.UiTests
                 couch.Show(games, Retro());
 
                 // The home: tiles instead of games; "Resume" opens the screen of the game played last
-                Assert.Equal(new[] { "tile:resume", "tile:random", "tile:challenge", "tile:friends", "tile:downloads", "tile:news", "tile:stats" }, couch.Tabs[0].Items.Select(i => i.Key));
+                Assert.Equal(new[] { "tile:resume", "tile:random", "tile:challenge", "tile:friends", "tile:downloads", "tile:news", "tile:stats" },
+                    // (the chat's and another device's game's: as the scenarios before left them)
+                    couch.Tabs[0].Items.Select(i => i.Key).Where(k => k is not ("tile:chat" or "tile:handoff")));
                 Assert.Equal((Loc.T("Resume"), "Cinder Vale"), (couch.HeroTitle, couch.Current!.Tile!.Subtitle));
                 Assert.Empty(couch.Stats);
                 Capture(window, "6-home");

@@ -311,6 +311,7 @@ namespace gamevault.UserControls
             ("sounds", "Sounds and music", "The sounds of the menus, their loudness, the music behind them."),
             ("start", "Start", "What the mode shows when it opens, and its screensaver."),
             ("system", "System", "The light mode, the menu over a game, the applications of the home."),
+            ("themes", "Themes", "Whole looks: the ones of SanctuaryVault, yours, and your friends'."),
         };
 
         private List<CouchLine> SettingsPagesLines()
@@ -459,6 +460,7 @@ namespace gamevault.UserControls
                     Changed(Loc.F("Screensaver: {0}", s.ScreenSaverMinutes == 0 ? Loc.T("never") : Loc.F("after {0} min", s.ScreenSaverMinutes)), "The games one after the other when nothing is touched.",
                         () => s.ScreenSaverMinutes = CouchSettings.Next(new[] { 5, 10, 20, 0 }, s.ScreenSaverMinutes)),
                 },
+                "themes" => ThemesLines(),
                 _ => SystemLines(),
             };
             lines.Add(Line(Loc.T("Back"), () => ShowMenu(CouchMenu.Settings)));
@@ -511,7 +513,7 @@ namespace gamevault.UserControls
             bool settings = menu is CouchMenu.Settings or CouchMenu.Custom;
             uiMenuBox.HorizontalAlignment = settings ? HorizontalAlignment.Left : HorizontalAlignment.Center;
             uiMenuBox.Margin = settings ? new Thickness(72, 0, 0, 0) : default;
-            uiMenuBox.Width = menu == CouchMenu.Achievements ? 900 : settings ? 680 : 560;
+            uiMenuBox.Width = menu is CouchMenu.Achievements or CouchMenu.Chats or CouchMenu.Chat or CouchMenu.Updates or CouchMenu.States or CouchMenu.Handoff ? 900 : settings ? 680 : 560;
             uiMenu.Background = new SolidColorBrush(Color.Parse(settings ? "#3305070B" : menu is CouchMenu.Downloads or CouchMenu.InstallLocation ? "#DE05070B" : "#CC05070B"));
             // Docked over the lists: nothing seen through it
             uiMenuBox.Background = settings ? new SolidColorBrush(Color.Parse("#F20B1018")) : null;

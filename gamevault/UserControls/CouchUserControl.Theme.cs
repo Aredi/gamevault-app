@@ -70,12 +70,9 @@ namespace gamevault.UserControls
                     return;
                 var (pc, retro) = await ReadGamesAsync();
                 HashSet<int> installed = InstalledPc();
-                var records = InstallViewModel.Instance.PlayRecords;
                 var items = pc.Select(g => new CouchItem { Pc = g, Installed = installed.Contains(g.ID) })
                     .Concat(retro.Select(g => new CouchItem { Retro = g, Installed = g.Installed }));
-                DateTime LastPlayed(CouchItem i) => i.Pc != null && records.TryGetValue(i.Pc.ID, out var record) && record.LastPlayedAt is DateTime at ? at
-                    : i.Retro != null && RetroLibrary.LastPlayedOf(i.Retro) is DateTime retroAt ? retroAt : DateTime.MinValue;
-                var order = items.OrderByDescending(i => i.Installed).ThenByDescending(LastPlayed).Select(SearchOf).ToList();
+                var order = items.OrderByDescending(i => i.Installed).ThenByDescending(i => LastPlayedOf(i) ?? DateTime.MinValue).Select(SearchOf).ToList();
                 await GameThemes.PreloadAsync(order);
             }
             catch (Exception ex) { Log.Ignored(ex); }
