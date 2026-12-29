@@ -32,8 +32,10 @@ namespace GameVault.UiTests
             Settle();
             Assert.True(c.IsEffectivelyVisible && c.IsEffectivelyEnabled, $"{c.Name ?? c.GetType().Name} can not be clicked");
             var p = c.TranslatePoint(at ?? new Point(c.Bounds.Width / 2, c.Bounds.Height / 2), Window)!.Value;
+            // A message of a scenario before (a save sent, a game installed) may come at any time: in the corner, it covers the buttons under it
+            MainWindowViewModel.Instance.IsAppBarOpen = false;
             var hit = Window.InputHitTest(p) as Visual;
-            Assert.True(hit == c || hit != null && hit.GetVisualAncestors().Contains(c), $"{c.Name ?? c.GetType().Name} covered by {hit}");
+            Assert.True(hit == c || hit != null && hit.GetVisualAncestors().Contains(c), $"{c.Name ?? c.GetType().Name} covered by {hit} {(hit as Control)?.Name}");
             Window.MouseDown(p, MouseButton.Left);
             Window.MouseUp(p, MouseButton.Left);
             Settle();
@@ -75,8 +77,6 @@ namespace GameVault.UiTests
         public async Task EveryControl_AnswersTheMouseAndTheKeyboard()
         {
             await TestSession.GetAsync();
-            // A message of the scenario before, still shown in the corner, would cover the buttons under it
-            MainWindowViewModel.Instance.IsAppBarOpen = false;
             var (keyboards, pads, consoles, games) = (RetroArchManager.Keyboard, RetroArchManager.Pad, RetroArchManager.Controllers, RetroArchManager.GameControllers);
             try
             {

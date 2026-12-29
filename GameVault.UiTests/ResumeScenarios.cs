@@ -85,17 +85,18 @@ namespace GameVault.UiTests
         {
             var server = await ServiceAsync();
             TimeSpan wait = Resume.WaitForOther;
+            // The service has the takeover: its status set before would be lost when it comes
+            Task Asked() => TestSession.WaitUntil(() => server.ResumeHandoff != null, TimeSpan.FromSeconds(10), "the takeover asked");
             try
             {
                 server.ResumeSession = SessionJson("gba", running: true);
                 await Resume.RefreshAsync();
                 bool closing = false;
                 var taking = Resume.TakeOverAsync(Resume.Last!, () => closing = true, CancellationToken.None);
-                await Task.Delay(300);
+                await Asked();
                 Assert.Equal((RemoteInstalls.DeviceId(), Resume.DeviceName), ((string?)server.ResumeHandoff!["toDevice"], (string?)server.ResumeHandoff["toName"]));
                 server.ResumeHandoff["status"] = "closing";
-                await Task.Delay(2000);
-                Assert.True(closing);
+                await TestSession.WaitUntil(() => closing, TimeSpan.FromSeconds(10), "the other device closing the game");
                 server.ResumeHandoff["status"] = "ready";
                 Assert.Equal((Resume.TakeOver.Ready, (string?)null), await taking);
 
@@ -105,16 +106,20 @@ namespace GameVault.UiTests
                 server.ResumeRefusal = null;
 
                 // Not closed there, or its saves not sent: not played here
+                server.ResumeHandoff = null;
                 taking = Resume.TakeOverAsync(Resume.Last!, () => { }, CancellationToken.None);
-                await Task.Delay(300);
+                await Asked();
                 server.ResumeHandoff!["status"] = "failed";
                 Assert.Equal((Resume.TakeOver.Refused, Loc.F("{0} could not close the game and send its saves.", "PC-SALON")), await taking);
 
                 // Called off: the other device goes on playing
-                using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Resume.TakeOverAsync(Resume.Last!, () => { }, cancel.Token));
-                await Task.Delay(300);
-                Assert.Contains("h1:failed", server.ResumeAnswers);
+                server.ResumeHandoff = null;
+                using var cancel = new CancellationTokenSource();
+                taking = Resume.TakeOverAsync(Resume.Last!, () => { }, cancel.Token);
+                await Asked();
+                cancel.CancelAfter(TimeSpan.FromMilliseconds(500));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => taking);
+                await TestSession.WaitUntil(() => server.ResumeAnswers.Contains("h1:failed"), TimeSpan.FromSeconds(10), "the takeover called off");
 
                 // Not answered: started anyway from the cloud's saves
                 Resume.WaitForOther = TimeSpan.FromSeconds(2);
