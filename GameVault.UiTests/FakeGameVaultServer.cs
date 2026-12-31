@@ -204,6 +204,10 @@ namespace GameVault.UiTests
         public ConcurrentQueue<(int Game, string Body)> PcAchievementsSent { get; } = new();
         /// <summary>The Linux reports sent (PUT /pc-games/{id}/linux-report), their bodies.</summary>
         public ConcurrentQueue<(int Game, string Body)> LinuxReportsSent { get; } = new();
+        /// <summary>The fan translations' patch of the NES game 80 in a folder, and the ones downloaded.</summary>
+        public static readonly byte[] TranslationPatch = "BPS1 patch"u8.ToArray();
+        public ConcurrentQueue<int> TranslationDownloads { get; } = new();
+
         /// <summary>The file every GameBanana download gives: a mod Eden reads.</summary>
         public byte[] GameBananaZip { get; set; } = Zip(("Cool Mod/romfs/cool.txt", "cool"), ("Cool Mod/exefs/main.npdm", "npdm"));
         public ConcurrentQueue<string> GameBananaDownloads { get; } = new();
@@ -466,6 +470,20 @@ namespace GameVault.UiTests
                         new { id = 71, name = "Assassin's Creed Brotherhood DLC", fileName = "Assassins Creed - Brotherhood [DLC][0100670014483001].nsp", size = 3L, multi = false },
                         new { id = 72, name = "Compressed Game", fileName = "Compressed Game.nsz", size = SwitchCompressedGame.LongLength, multi = false },
                     });
+                // A NES game in a folder with its fan translations (RomM's "translation" folder)
+                else if (path == "/retro/games/80/files")
+                    await Json(response, new object[]
+                    {
+                        new { id = 800, path = "Mother.nes", size = 3L, category = "game" },
+                        new { id = 801, path = "translation/Mother (EN).ips", size = (long)TranslationPatch.Length, category = "translation" },
+                        new { id = 802, path = "translation/Mother (FR).bps", size = (long)TranslationPatch.Length, category = "translation" },
+                    });
+                else if ((match = Regex.Match(path, @"^/retro/games/80/files/(801|802)/content$")).Success)
+                {
+                    TranslationDownloads.Enqueue(int.Parse(match.Groups[1].Value));
+                    response.ContentLength64 = TranslationPatch.LongLength;
+                    await response.OutputStream.WriteAsync(TranslationPatch);
+                }
                 else if (path == "/retro/games/70/files" && SwitchUpdate)
                     await Json(response, new object[]
                     {

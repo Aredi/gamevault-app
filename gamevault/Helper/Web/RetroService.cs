@@ -295,7 +295,7 @@ namespace gamevault.Helper
             return response.IsSuccessStatusCode ? JsonSerializer.Deserialize<T>(await response.Content.ReadAsStringAsync()) : null;
         }
 
-        private static async Task<byte[]> GetBytesAsync(string path)
+        internal static async Task<byte[]> GetBytesAsync(string path)
         {
             using HttpResponseMessage response = await SendAsync(HttpMethod.Get, path);
             response.EnsureSuccessStatusCode();

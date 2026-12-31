@@ -72,8 +72,44 @@ namespace gamevault.UserControls
                     RefreshSaves();
                     LoadStates();
                     if (e.PropertyName == nameof(RetroGame.Installed))
+                    {
                         _ = LoadUpdatesAsync();
+                        _ = LoadTranslationsAsync();
+                    }
                 });
+        }
+
+        private System.Collections.Generic.IReadOnlyList<RetroTranslations.Patch> translations = Array.Empty<RetroTranslations.Patch>();
+        private bool showingTranslations;
+
+        /// <summary>The game's fan translations, the one chosen shown; hidden when it has none.</summary>
+        internal async Task LoadTranslationsAsync()
+        {
+            RetroGame game = ViewModel.Game;
+            try { translations = await RetroTranslationsService.ListAsync(game); }
+            catch (Exception ex)
+            {
+                Log.Ignored(ex);
+                return;
+            }
+            showingTranslations = true;
+            uiTranslation.ItemsSource = translations.Select(p => p.Name).Prepend(Loc.T("Original version")).ToList();
+            string? chosen = RetroTranslationsService.Chosen(game);
+            int index = translations.ToList().FindIndex(p => p.Path.Equals(chosen, StringComparison.OrdinalIgnoreCase));
+            uiTranslation.SelectedIndex = index + 1;
+            showingTranslations = false;
+            uiTranslationStat.IsVisible = translations.Count > 0;
+        }
+
+        private void Translation_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (showingTranslations || uiTranslation.SelectedIndex < 0)
+                return;
+            RetroTranslations.Patch? patch = uiTranslation.SelectedIndex == 0 ? null : translations[uiTranslation.SelectedIndex - 1];
+            RetroTranslationsService.Choose(ViewModel.Game, patch?.Path);
+            MainWindowViewModel.Instance.AppBarText = patch == null
+                ? Loc.F("{0} starts in its original version", ViewModel.Game.Name)
+                : Loc.F("{0} starts with the translation {1}", ViewModel.Game.Name, patch.Name);
         }
 
         /// <summary>The updates added to RomM after the game was installed here (its folder's "update" files).</summary>
@@ -118,6 +154,7 @@ namespace gamevault.UserControls
             Task romm = LoadRommAsync();
             _ = LoadEmulatorAsync();
             _ = LoadUpdatesAsync();
+            _ = LoadTranslationsAsync();
             await ViewModel.Game.LoadScreenshotsAsync();
             ViewModel.SelectedScreenshot ??= ViewModel.Game.ScreenshotImages?.FirstOrDefault();
             await LoadPlayersAsync();

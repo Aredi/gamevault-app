@@ -309,6 +309,12 @@
                                 <ComboBox x:Name="uiLanguage" MinWidth="170" MinHeight="30" ItemsSource="{Binding LanguageOptions}" SelectedIndex="{Binding LanguageIndex}"
                                           ToolTip.Tip="{l:T 'The language of the console the game starts in; a game without it keeps its own'}" />
                             </StackPanel>
+                            <!-- A fan translation of the game (its "translation" folder in RomM): RetroArch patches it as it starts -->
+                            <StackPanel x:Name="uiTranslationStat" Classes="stat" IsVisible="False">
+                                <TextBlock Classes="label" Text="{l:T 'TRANSLATION'}" />
+                                <ComboBox x:Name="uiTranslation" MinWidth="200" MinHeight="30" SelectionChanged="Translation_SelectionChanged"
+                                          ToolTip.Tip="{l:T 'A translation made by fans: RetroArch applies it as the game starts, the game itself is not changed'}" />
+                            </StackPanel>
                             <!-- A Switch game's best known settings, given before it starts (Settings > Retro) -->
                             <StackPanel Classes="stat" IsVisible="{Binding PresetSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                 <TextBlock Classes="label" Text="{l:T 'SET UP FOR THIS GAME'}" />

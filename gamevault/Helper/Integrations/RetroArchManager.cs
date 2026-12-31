@@ -121,6 +121,17 @@ namespace gamevault.Helper
             set => Preferences.Set(Models.AppConfigKey.RetroGameLanguages, RetroLanguage.Format(value), ProfileConfig);
         }
 
+        /// <summary>The fan translation chosen on games' pages: the patch's path in the game's folder, by their RomM id.</summary>
+        public static Dictionary<int, string> GameTranslations
+        {
+            get
+            {
+                try { return System.Text.Json.JsonSerializer.Deserialize<Dictionary<int, string>>(Preferences.Get(Models.AppConfigKey.RetroGameTranslations, ProfileConfig)) ?? new(); }
+                catch (System.Text.Json.JsonException) { return new(); }
+            }
+            set => Preferences.Set(Models.AppConfigKey.RetroGameTranslations, System.Text.Json.JsonSerializer.Serialize(value), ProfileConfig);
+        }
+
         /// <summary>The language the game starts in.</summary>
         public static string LanguageOf(RetroGame game) => RetroLanguage.Pick(GameLanguages.GetValueOrDefault(game.Id), Language, game.Languages);
 
@@ -428,7 +439,8 @@ namespace gamevault.Helper
         /// <param name="language">The console's, when it has one: see <see cref="LanguageOf"/>.</param>
         /// <param name="controller">Its first port's, when the console has several: see <see cref="ControllerOf"/>.</param>
         /// <param name="stateSlot">The save state the game starts from, or none.</param>
-        public static Process Launch(RetroSystem system, string rom, string language, int? controller = null, int? stateSlot = null)
+        /// <param name="patch">A fan translation RetroArch applies to the game in memory.</param>
+        public static Process Launch(RetroSystem system, string rom, string language, int? controller = null, int? stateSlot = null, string? patch = null)
         {
             try
             {
@@ -445,7 +457,7 @@ namespace gamevault.Helper
                 SetComfort(system.Core);
             }
             catch (Exception ex) { Log.Ignored(ex); }
-            return Start(Layout.Arguments(system.Core, rom, stateSlot));
+            return Start(Layout.Arguments(system.Core, rom, stateSlot, patch));
         }
 
         private static Process Start(IReadOnlyList<string> arguments)

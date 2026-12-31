@@ -128,6 +128,8 @@ namespace gamevault.Models
         RetroControllers,
         //Controller chosen for games (profileconfig): "559=1025"
         RetroGameControllers,
+        //Fan translation chosen for games (profileconfig), the patch's path in the game's folder: {"559":"translation/Mother 3 (FR).ips"}
+        RetroGameTranslations,
         //Keyboard of the consoles played in RetroArch (profileconfig), RetroArch's key names by RetroPad button: {"snes":{"a":{"Name":"x","Label":"X"}}}
         RetroKeyboard,
         //Gamepad of the consoles played in RetroArch (profileconfig), RetroArch's SDL2 inputs by RetroPad button: {"snes":{"a":{"Name":"3","Label":"Y"}}}

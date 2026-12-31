@@ -94,9 +94,18 @@ namespace gamevault.Helper
                 var saves = RetroCloudSaves.Of(game);
                 var before = saves.Snapshot();
                 StandaloneEmulator? emulator = StandaloneEmulator.Of(game);
+                // The fan translation chosen: RetroArch patches the game in memory; the original when it can not be had
+                string? patch = null;
+                if (emulator == null)
+                    try { patch = await RetroTranslationsService.ReadyAsync(game); }
+                    catch (Exception ex)
+                    {
+                        Log.Ignored(ex);
+                        MainWindowViewModel.Instance.AppBarText = Loc.T("The translation could not be downloaded: the game starts in its original version.");
+                    }
                 Process process = emulator != null
                     ? emulator.Launch(RetroArchManager.Player, rom, RetroArchManager.LanguageOf(game))
-                    : RetroArchManager.Launch(game.Platform.System, rom, RetroArchManager.LanguageOf(game), RetroArchManager.ControllerOf(game), stateSlot);
+                    : RetroArchManager.Launch(game.Platform.System, rom, RetroArchManager.LanguageOf(game), RetroArchManager.ControllerOf(game), stateSlot, patch);
                 game.Status = emulator == null ? Loc.T("Playing: Select+Start to quit")
                     : emulator.ControllerHint is string hint ? $"{Loc.T("Playing: close the game's window to quit")} · {hint}"
                     : Loc.T("Playing: close the game's window to quit");

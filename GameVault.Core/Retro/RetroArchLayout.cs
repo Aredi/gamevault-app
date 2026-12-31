@@ -202,9 +202,17 @@ namespace GameVault.Core.Retro
         }
 
         /// <param name="stateSlot">The save state the game starts from, or none.</param>
-        public IReadOnlyList<string> Arguments(string core, string rom, int? stateSlot = null) => stateSlot is int slot
-            ? new[] { "-L", CoreFile(core), "--config", ConfigFile, "--entryslot", slot.ToString(), "-v", "--log-file", LogFile, rom }
-            : new[] { "-L", CoreFile(core), "--config", ConfigFile, "-v", "--log-file", LogFile, rom };
+        /// <param name="patch">A patch RetroArch applies to the game in memory (a fan translation), its file untouched.</param>
+        public IReadOnlyList<string> Arguments(string core, string rom, int? stateSlot = null, string? patch = null)
+        {
+            var arguments = new List<string> { "-L", CoreFile(core), "--config", ConfigFile };
+            if (stateSlot is int slot)
+                arguments.AddRange(new[] { "--entryslot", slot.ToString() });
+            if (patch != null && RetroTranslations.Flag(patch) is string flag)
+                arguments.AddRange(new[] { flag, patch });
+            arguments.AddRange(new[] { "-v", "--log-file", LogFile, rom });
+            return arguments;
+        }
 
         /// <summary>A save state of a game: its slot (0 is ".state"), when, and its picture when RetroArch took one.</summary>
         public sealed record SaveState(int Slot, string File, DateTime Saved, string? Picture);
