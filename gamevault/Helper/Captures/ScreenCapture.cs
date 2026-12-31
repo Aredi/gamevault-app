@@ -111,12 +111,12 @@ namespace gamevault.Helper
                     png.SaveTo(file);
                 if (game != null)
                     GameCaptures.Add(game.Value.Key, path);
-                ToastMessageHelper.ShowAsIs(Loc.T("Screenshot saved"), game != null ? title : path);
+                ToastMessageHelper.ShowAsIs(Loc.T("Screenshot saved"), game != null ? title : path, evenInGame: true);
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "Screenshot");
-                ToastMessageHelper.ShowAsIs(Loc.T("Screenshot failed"), ex.Message);
+                ToastMessageHelper.ShowAsIs(Loc.T("Screenshot failed"), ex.Message, evenInGame: true);
             }
         }
 

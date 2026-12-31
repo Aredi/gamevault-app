@@ -85,6 +85,9 @@ namespace gamevault.Models
         //New game notifications
         NotifyNewGames,
         CaptureShortcut,
+        //"1": apps closed and notifications held during a game
+        GameMode,
+        GameModeApps,
         //"0": games go to the last game folder without asking where
         AskInstallLocation,
         LastSeenGameId,

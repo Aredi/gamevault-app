@@ -241,6 +241,17 @@
                                 </local:SettingRow>
                             </StackPanel>
                         </Border>
+                        <TextBlock Classes="h1" Text="{l:T 'Game mode'}" />
+                        <Border Classes="rows">
+                            <StackPanel>
+                                <local:SettingRow Title="{l:T 'During a game, close these apps and keep the notifications for the end'}" Hint="{l:T 'The apps come back when the game ends. On Linux, Feral GameMode is used too when it is installed.'}">
+                                    <ToggleSwitch IsChecked="{Binding GameMode}" />
+                                </local:SettingRow>
+                                <local:SettingRow Title="{l:T 'Apps to close'}" Hint="{l:T 'Their program names, with commas: chrome, spotify, onedrive'}" IsEnabled="{Binding GameMode}">
+                                    <TextBox Text="{Binding GameModeApps}" Width="260" Watermark="chrome, spotify" />
+                                </local:SettingRow>
+                            </StackPanel>
+                        </Border>
                         <!-- Windows: what Defender may take away from the games and the emulators -->
                         <TextBlock Classes="h1" Text="{l:T 'Antivirus'}" IsVisible="{Binding IsWindows}" />
                         <Border Classes="rows" IsVisible="{Binding IsWindows}" AttachedToVisualTree="Antivirus_Attached">

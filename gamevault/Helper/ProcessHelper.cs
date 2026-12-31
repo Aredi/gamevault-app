@@ -74,7 +74,7 @@ namespace gamevault.Helper
         /// Proton or Wine, native ones directly. <paramref name="installationDirectory"/> selects the game's own
         /// compatibility tool and prefix; without it the global defaults are used.
         /// </summary>
-        internal static Process StartApp(string fileName, string parameter = "", bool asAdmin = false, string? installationDirectory = null)
+        internal static Process StartApp(string fileName, string parameter = "", bool asAdmin = false, string? installationDirectory = null, bool game = false)
         {
             parameter ??= "";
             if (PlatformInfo.IsWindows)
@@ -96,6 +96,8 @@ namespace gamevault.Helper
             ProcessStartInfo info = IsWindowsProgram(fileName)
                 ? CreateCompatibilityStartInfo(fileName, parameter, GameCompatibility.ForInstallation(installationDirectory))
                 : CreateNativeStartInfo(fileName, parameter);
+            if (game)
+                GameModeHelper.WrapLaunch(info);
             Log.Info($"Starting {info.FileName} {string.Join(' ', info.ArgumentList)}");
             return Process.Start(info) ?? throw new InvalidOperationException(Loc.F("Could not start {0}", fileName));
         }

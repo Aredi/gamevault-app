@@ -90,6 +90,8 @@ namespace gamevault.ViewModels
             m_BackgroundStart = (Preferences.Get(AppConfigKey.BackgroundStart, userConfigFile) == "1"); OnPropertyChanged(nameof(BackgroundStart));
             notifyNewGames = Preferences.Get(AppConfigKey.NotifyNewGames, userConfigFile) != "0"; OnPropertyChanged(nameof(NotifyNewGames));
             captureShortcut = Preferences.Get(AppConfigKey.CaptureShortcut, userConfigFile) != "0"; OnPropertyChanged(nameof(CaptureShortcut));
+            gameMode = Preferences.Get(AppConfigKey.GameMode, userConfigFile) == "1"; OnPropertyChanged(nameof(GameMode));
+            gameModeApps = Preferences.Get(AppConfigKey.GameModeApps, userConfigFile); OnPropertyChanged(nameof(GameModeApps));
             askInstallLocation = Preferences.Get(AppConfigKey.AskInstallLocation, userConfigFile) != "0"; OnPropertyChanged(nameof(AskInstallLocation));
             maxConcurrentDownloads = int.TryParse(Preferences.Get(AppConfigKey.MaxConcurrentDownloads, userConfigFile), out int maxDownloads) ? Math.Clamp(maxDownloads, 0, 10) : 0;
             downloadConnections = int.TryParse(Preferences.Get(AppConfigKey.DownloadConnections, userConfigFile), out int connections) ? Math.Clamp(connections, 1, 8) : 4;
@@ -302,6 +304,20 @@ namespace gamevault.ViewModels
         private bool notifyNewGames = true;
         private bool captureShortcut = true;
         /// <summary>Ctrl+PrtScn takes a screenshot of the game (Windows), taken while a game runs only.</summary>
+        private bool gameMode;
+        /// <summary>During a game: the listed apps closed, notifications held, gamemoderun on Linux.</summary>
+        public bool GameMode
+        {
+            get => gameMode;
+            set { gameMode = value; Preferences.Set(AppConfigKey.GameMode, value ? "1" : "0", userConfigFile); OnPropertyChanged(); }
+        }
+        private string gameModeApps = "";
+        /// <summary>The program names closed during a game, with commas.</summary>
+        public string GameModeApps
+        {
+            get => gameModeApps;
+            set { gameModeApps = value ?? ""; Preferences.Set(AppConfigKey.GameModeApps, gameModeApps.Trim(), userConfigFile); OnPropertyChanged(); }
+        }
         public bool CaptureShortcut
         {
             get => captureShortcut;

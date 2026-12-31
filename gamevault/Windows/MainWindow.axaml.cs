@@ -144,6 +144,7 @@ namespace gamevault.Windows
             });
             if (PipeServiceHandler.Instance != null)// not started without a desktop session (tests)
                 PipeServiceHandler.Instance.IsReadyForCommands = true;
+            GameModeHelper.Start();
             NewGamesNotifier.Start();
             RetroNewGamesNotifier.Start();
             // The screenshots and videos taken in a game, kept with it (not in the tests: they would watch the real folders)

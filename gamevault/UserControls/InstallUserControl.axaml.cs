@@ -515,7 +515,7 @@ namespace gamevault.UserControls
                 }
                 try
                 {
-                    ProcessHelper.StartApp(savedExecutable, parameter, installationDirectory: path);
+                    ProcessHelper.StartApp(savedExecutable, parameter, installationDirectory: path, game: true);
                 }
                 catch (Exception ex) when (!OperatingSystem.IsWindows())
                 {
@@ -537,6 +537,7 @@ namespace gamevault.UserControls
                 }
                 MainWindowViewModel.Instance.Library.GetGameInstalls().SetLastPlayedGame(result.Key.ID);
                 DiscordHelper.Instance.GameStarted(result.Key.ID);
+                GameModeHelper.GameLaunched();
             }
             else
             {

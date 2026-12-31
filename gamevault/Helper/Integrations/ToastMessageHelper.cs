@@ -55,10 +55,13 @@ namespace gamevault.Helper
         public static void CreateToastMessage(string title, string message, string imageUri = "") => ShowAsIs(Loc.T(title), Loc.T(message), imageUri);
 
         /// <summary>Texts shown as they are (a player's message is not a text to translate).</summary>
-        public static void ShowAsIs(string title, string message, string imageUri = "")
+        public static void ShowAsIs(string title, string message, string imageUri = "", bool evenInGame = false)
         {
             // On the TV, a notification of the system covers the mode or the game started from it
             if (gamevault.UserControls.CouchUserControl.Shown)
+                return;
+            // Game mode: shown at the end of the game
+            if (!evenInGame && GameModeHelper.Hold(title, message))
                 return;
             _ = Task.Run(async () =>
             {
