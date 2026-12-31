@@ -921,13 +921,15 @@ namespace gamevault.UserControls
             long needed = sevenZipHelper.ExtractedSize - (Directory.Exists(extractDirectory) ? StorageCleanup.DirectorySize(extractDirectory) : 0);
             long? freeSpace = FreeSpace(m_DownloadPath);
             bool sevenZipFits = !(freeSpace is long room && room < needed);
+            // A locked archive that hides its list of files gives 7-Zip no size: HatchZip, given the password, tells
+            bool sizeUnknown = !useTar && !resumeInPlace && sevenZipHelper.ExtractedSize == 0;
             // What a tar holds is known once it is read: its archive at least
-            bool mayBeShort = !sevenZipFits || (useTar && freeSpace is long tarRoom && tarRoom < files[0].Length);
+            bool mayBeShort = !sevenZipFits || sizeUnknown || (useTar && freeSpace is long tarRoom && tarRoom < files[0].Length);
             bool extractedInPlace = false;
             string? inPlacePassword = null;
             if (hatchZip != null && (resumeInPlace || (HatchZip.CanExtract(files[0].Name) && (SettingsViewModel.Instance.ExtractInPlace || mayBeShort))))
             {
-                InPlacePlan plan = await PlanInPlaceAsync(hatchZip, archive, extractDirectory, resumeInPlace, sevenZipFits);
+                InPlacePlan plan = await PlanInPlaceAsync(hatchZip, archive, extractDirectory, resumeInPlace, sizeUnknown ? null : sevenZipFits);
                 inPlacePassword = plan.Password;
                 switch (plan.Choice)
                 {
@@ -1115,8 +1117,9 @@ namespace gamevault.UserControls
         /// <summary>
         /// Whether the archive is emptied as it is extracted (HatchZip): when it fits that way and 7-Zip would not, or
         /// always if the settings say so. The password is found first (HatchZip needs it to read a locked archive).
+        /// <paramref name="sevenZipFits"/> null: 7-Zip could not tell the size, HatchZip's plan says if both copies fit.
         /// </summary>
-        private async Task<InPlacePlan> PlanInPlaceAsync(string hatchZip, string archive, string output, bool resuming, bool sevenZipFits)
+        private async Task<InPlacePlan> PlanInPlaceAsync(string hatchZip, string archive, string output, bool resuming, bool? sevenZipFits)
         {
             HatchZip.Check check;
             string? password = null;
@@ -1159,9 +1162,13 @@ namespace gamevault.UserControls
                 Log.Info($"HatchZip can not empty the archive of {ViewModel.Game?.Title} ({check.ExitCode}): {check.Error}");
                 return new InPlacePlan(InPlaceChoice.SevenZip, password);
             }
+            bool roomForBoth = sevenZipFits ?? plan.FitsWithArchiveKept;
+            // Room for the archive and the game: 7-Zip as before, unless the settings ask for this
+            if (roomForBoth && !SettingsViewModel.Instance.ExtractInPlace)
+                return new InPlacePlan(InPlaceChoice.SevenZip, password);
             if (plan.FitsInPlace)
                 return new InPlacePlan(InPlaceChoice.Use, password);
-            if (plan.InPlaceRefusal != null || sevenZipFits)
+            if (plan.InPlaceRefusal != null || roomForBoth)
             {
                 if (plan.InPlaceRefusal != null)
                     Log.Info($"The archive of {ViewModel.Game?.Title} can not be emptied as it is extracted: {plan.InPlaceRefusal}");

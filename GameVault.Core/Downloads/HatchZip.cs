@@ -126,20 +126,6 @@ namespace GameVault.Core.Downloads
         public static async Task<Result> ExtractAsync(string executable, string archive, string output, string? password,
             Action<long, long>? progress = null, Action<Process>? started = null, Action<Process>? ended = null, CancellationToken cancel = default)
         {
-            Result result = await RunExtractAsync(executable, archive, output, password, progress, started, ended, cancel);
-            // A process stopped a moment ago may still hold the archive (Windows closes its files after it exits)
-            for (int retry = 0; retry < 2 && !result.Cancelled && result.ExitCode == Failed && result.ProgressSaved
-                && (result.Message ?? "").Contains("in use", StringComparison.OrdinalIgnoreCase); retry++)
-            {
-                await Task.Delay(3000, CancellationToken.None);
-                result = await RunExtractAsync(executable, archive, output, password, progress, started, ended, cancel);
-            }
-            return result;
-        }
-
-        private static async Task<Result> RunExtractAsync(string executable, string archive, string output, string? password,
-            Action<long, long>? progress, Action<Process>? started, Action<Process>? ended, CancellationToken cancel)
-        {
             var arguments = new List<string> { "extract", archive, "-o", output, "--yes", "--progress-json", "--replace", "--keep-free", Reserve.ToString() };
             if (password != null)
                 arguments.Add("--password-stdin");

@@ -61,10 +61,11 @@ namespace GameVault.UiTests
                     fi
                     size=$(wc -c < "$archive")
                     if [ "$cmd" = check ]; then
-                      fits=true; refusal=null; code=0
-                      if [ -e "$HOME/hatchzip-no-room" ]; then fits=false; code=3; fi
+                      fits=true; refusal=null; code=0; both=true
+                      if [ -e "$HOME/hatchzip-no-room" ]; then fits=false; code=3; both=false; fi
+                      if [ -e "$HOME/hatchzip-tight" ]; then both=false; fi
                       if [ -e "$HOME/hatchzip-refuses" ]; then fits=false; refusal='"solid RAR archives cannot be extracted in place"'; fi
-                      printf '{"version":1,"archives":[{"archive_path":"%s","state":"%s","format":"zip","space_plan":{"needed_bytes":%s,"in_place_needed_bytes":%s,"archive_kept_needed_bytes":%s,"available_bytes":500000,"reserved_bytes":1000000000,"fits_in_place":%s,"fits_with_archive_kept":false,"in_place_refusal_reason":%s},"error":null}]}\n' "$name" "$state" "$size" "$size" "$size" "$fits" "$refusal"
+                      printf '{"version":1,"archives":[{"archive_path":"%s","state":"%s","format":"zip","space_plan":{"needed_bytes":%s,"in_place_needed_bytes":%s,"archive_kept_needed_bytes":%s,"available_bytes":500000,"reserved_bytes":1000000000,"fits_in_place":%s,"fits_with_archive_kept":%s,"in_place_refusal_reason":%s},"error":null}]}\n' "$name" "$state" "$size" "$size" "$size" "$fits" "$both" "$refusal"
                       exit $code
                     fi
                     printf '{"schema":1,"event":"planned","state":"%s","total_bytes":1000000,"needed_bytes":%s,"available_bytes":500000,"fits":true}\n' "$state" "$size"
@@ -76,12 +77,13 @@ namespace GameVault.UiTests
                     printf '{"schema":1,"event":"extracting","bytes_done":500000,"total_bytes":1000000}\n'
                     mkdir -p "$out"
                     for z in 7zz 7z 7za; do command -v $z > /dev/null && break; done
-                    $z x -y -o"$out" "$archive" > /dev/null || exit 1
+                    if [ -n "$password" ]; then $z x -y -p"$password" -o"$out" "$archive" > /dev/null || exit 1
+                    else $z x -y -o"$out" "$archive" > /dev/null || exit 1; fi
                     rm -f "$archive" "$archive.hatchzip" "$archive.hatchzip-tail"
                     printf '{"schema":1,"event":"done","output":"%s","archive_kept":false,"damaged_entries":0}\n{"schema":1,"event":"exit","exit_code":0,"kind":"success"}\n' "$out"
                     """.Replace("\r\n", "\n"));
                 File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-                foreach (string flag in new[] { Calls, Flag("password"), Flag("no-room"), Flag("refuses"), Flag("slow") })
+                foreach (string flag in new[] { Calls, Flag("password"), Flag("no-room"), Flag("refuses"), Flag("slow"), Flag("tight") })
                     File.Delete(flag);
                 ToolLocator.HatchZip = () => script;
             }
@@ -91,7 +93,7 @@ namespace GameVault.UiTests
             public void Dispose()
             {
                 ToolLocator.HatchZip = previous;
-                foreach (string flag in new[] { Flag("password"), Flag("no-room"), Flag("refuses"), Flag("slow") })
+                foreach (string flag in new[] { Flag("password"), Flag("no-room"), Flag("refuses"), Flag("slow"), Flag("tight") })
                     File.Delete(flag);
             }
         }
@@ -103,6 +105,27 @@ namespace GameVault.UiTests
             using (Stream entry = zip.CreateEntry("Game/data.bin").Open())
                 entry.Write(new byte[1_000_000]);
             return stream.ToArray();
+        }
+
+        /// <summary>A .7z locked by a password that also hides its list of files: 7-Zip can not tell its size.</summary>
+        private static byte[] LockedSevenZip(string password)
+        {
+            string folder = Directory.CreateTempSubdirectory("gv-locked-").FullName;
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(folder, "Game"));
+                File.WriteAllBytes(Path.Combine(folder, "Game", "data.bin"), new byte[1_000_000]);
+                var start = new System.Diagnostics.ProcessStartInfo(ToolLocator.SevenZip()!) { WorkingDirectory = folder, RedirectStandardOutput = true };
+                foreach (string argument in new[] { "a", "-bd", $"-p{password}", "-mhe=on", "locked.7z", "Game" })
+                    start.ArgumentList.Add(argument);
+                using (var sevenZip = System.Diagnostics.Process.Start(start)!)
+                {
+                    sevenZip.StandardOutput.ReadToEnd();
+                    sevenZip.WaitForExit();
+                }
+                return File.ReadAllBytes(Path.Combine(folder, "locked.7z"));
+            }
+            finally { Directory.Delete(folder, true); }
         }
 
         private static GameDownloadUserControl Download(int gameId) =>
@@ -260,6 +283,62 @@ namespace GameVault.UiTests
                 SettingsViewModel.Instance.ExtractInPlace = false;
                 Preferences.Set(AppConfigKey.ExtractionPassword, before, config, true);
             }
+        }
+    
+        [AvaloniaFact]
+        public async Task ALockedArchiveHidingItsFiles_IsEmptied_WhenHatchZipSaysTwoCopiesWouldNotFit()
+        {
+            if (!OperatingSystem.IsLinux())
+                return;
+            var session = await TestSession.GetAsync();
+            using var hatchZip = new FakeHatchZip();
+            File.WriteAllText(FakeHatchZip.Flag("password"), "S3cret");
+            File.WriteAllText(FakeHatchZip.Flag("tight"), "");
+            string config = LoginManager.Instance.GetUserProfile().UserConfigFile;
+            string before = Preferences.Get(AppConfigKey.ExtractionPassword, config, true);
+            Game game = session.Server.AddGame(9306, "Hidden Game", GameType.WINDOWS_SETUP, LockedSevenZip("S3cret"), "Hidden Game (W_S).7z");
+            string archive = Path.Combine(session.DownloadFolder(game), "Hidden Game (W_S).7z");
+            try
+            {
+                Preferences.Set(AppConfigKey.ExtractionPassword, "S3cret", config, true);
+                await MainWindowViewModel.Instance.Downloads.TryStartDownload(game);
+                var model = (GameDownloadViewModel)Download(game.ID).DataContext!;
+                await TestSession.WaitUntil(() => model.State == "Extracted", Timeout, "the extraction in place");
+                Assert.False(File.Exists(archive));
+                Assert.Equal(1_000_000, new FileInfo(Path.Combine(session.DownloadFolder(game), "Extract", "Game", "data.bin")).Length);
+                Assert.Equal(new[]
+                {
+                    "check Hidden Game (W_S).7z password=",
+                    "check Hidden Game (W_S).7z password=S3cret",
+                    "extract Hidden Game (W_S).7z password=S3cret",
+                }, FakeHatchZip.Called());
+            }
+            finally { Preferences.Set(AppConfigKey.ExtractionPassword, before, config, true); }
+        }
+
+        [AvaloniaFact]
+        public async Task ALockedArchiveHidingItsFiles_GoesTo7Zip_WithThePasswordFound_WhenBothCopiesFit()
+        {
+            if (!OperatingSystem.IsLinux())
+                return;
+            var session = await TestSession.GetAsync();
+            using var hatchZip = new FakeHatchZip();
+            File.WriteAllText(FakeHatchZip.Flag("password"), "S3cret");
+            string config = LoginManager.Instance.GetUserProfile().UserConfigFile;
+            string before = Preferences.Get(AppConfigKey.ExtractionPassword, config, true);
+            Game game = session.Server.AddGame(9307, "Hidden Roomy Game", GameType.WINDOWS_SETUP, LockedSevenZip("S3cret"), "Hidden Roomy Game (W_S).7z");
+            string archive = Path.Combine(session.DownloadFolder(game), "Hidden Roomy Game (W_S).7z");
+            try
+            {
+                Preferences.Set(AppConfigKey.ExtractionPassword, "S3cret", config, true);
+                await MainWindowViewModel.Instance.Downloads.TryStartDownload(game);
+                var model = (GameDownloadViewModel)Download(game.ID).DataContext!;
+                await TestSession.WaitUntil(() => model.State == "Extracted", Timeout, "the extraction by 7-Zip");
+                Assert.True(File.Exists(archive));
+                Assert.Equal(1_000_000, new FileInfo(Path.Combine(session.DownloadFolder(game), "Extract", "Game", "data.bin")).Length);
+                Assert.DoesNotContain(FakeHatchZip.Called(), call => call.StartsWith("extract"));
+            }
+            finally { Preferences.Set(AppConfigKey.ExtractionPassword, before, config, true); }
         }
     }
 }
