@@ -58,6 +58,10 @@ namespace gamevault.UserControls
         private string subtitle = "";
         public string Subtitle { get => subtitle; set { if (subtitle != value) { subtitle = value; OnPropertyChanged(); } } }
         public Func<Task> Run { get; init; } = () => Task.CompletedTask;
+        /// <summary>A game of another launcher: its cover, once loaded (none: its name and launcher are written).</summary>
+        private Avalonia.Media.Imaging.Bitmap? cover;
+        public Avalonia.Media.Imaging.Bitmap? Cover { get => cover; set { cover = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasCover)); } }
+        public bool HasCover => cover != null;
     }
 
     internal sealed class CouchTab : ViewModelBase
@@ -336,6 +340,7 @@ namespace gamevault.UserControls
                     uiEmpty.IsVisible = true;
                 }
                 var (pc, retro) = await ReadGamesAsync();
+                otherGames = await Task.Run(() => OtherLaunchersHelper.Find());
                 Show(pc, retro);
                 _ = LookForUpdatesAsync();
                 _ = LoadChallengeAsync();
@@ -370,8 +375,38 @@ namespace gamevault.UserControls
 
         private static IEnumerable<T> ByTitle<T>(IEnumerable<T> items, Func<T, string> title) => items.OrderBy(title, StringComparer.Create(CultureInfo.CurrentCulture, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace));
 
-        internal void Show(IEnumerable<Game> pcGames, IEnumerable<RetroGame> retroGames)
+        /// <summary>The games of the other launchers, read when the games are.</summary>
+        private List<GameVault.Core.Couch.OtherGame> otherGames = new();
+
+        private CouchItem OtherItem(GameVault.Core.Couch.OtherGame game)
         {
+            var tile = new CouchTile
+            {
+                Id = "other:" + game.Key,
+                Title = game.Name,
+                Subtitle = OtherLaunchersHelper.StoreName(game.Store),
+                Run = () =>
+                {
+                    OtherLaunchersHelper.Start(game);
+                    ShowNotice(Loc.F("{0} starts with {1}", game.Name, OtherLaunchersHelper.StoreName(game.Store)));
+                    return Task.CompletedTask;
+                },
+            };
+            _ = LoadCoverAsync(tile, game);
+            return new CouchItem { Tile = tile, Installed = true };
+        }
+
+        private static async Task LoadCoverAsync(CouchTile tile, GameVault.Core.Couch.OtherGame game)
+        {
+            if (await OtherLaunchersHelper.CoverAsync(game) is { } cover)
+                Dispatcher.UIThread.Post(() => tile.Cover = cover);
+        }
+
+        /// <param name="others">The games of the other launchers; none given: the ones read last.</param>
+        internal void Show(IEnumerable<Game> pcGames, IEnumerable<RetroGame> retroGames, IEnumerable<GameVault.Core.Couch.OtherGame>? others = null)
+        {
+            if (others != null)
+                otherGames = others.ToList();
             HashSet<int> installed = InstalledPc();
             var records = InstallViewModel.Instance.PlayRecords;
             List<CouchItem> pc = ByTitle(pcGames, g => g.SortTitle is { Length: > 0 } sort ? sort : g.Title ?? "").Select(g => new CouchItem { Pc = g, Installed = installed.Contains(g.ID), HasUpdate = installed.Contains(g.ID) && updates.Contains(g.ID) }).ToList();
@@ -386,6 +421,10 @@ namespace gamevault.UserControls
             var here = ByTitle(pc.Concat(retro).Where(i => i.Installed), i => i.SortTitle).ToList();
             if (here.Count > 0)
                 tabs.Add(new CouchTab { Name = Loc.T("Installed games"), Items = here });
+            // The games of Steam, Epic and GOG on this PC: started by their launcher
+            var onThisPc = otherGames.Select(OtherItem).ToList();
+            if (onThisPc.Count > 0)
+                tabs.Add(new CouchTab { Name = Loc.T("On this PC"), Items = onThisPc });
             var favorites = ByTitle(pc.Concat(retro).Where(IsFavorite), i => i.SortTitle).ToList();
             if (favorites.Count > 0)
                 tabs.Add(new CouchTab { Name = Loc.T("Favorites"), Items = favorites });

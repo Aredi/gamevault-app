@@ -2435,5 +2435,54 @@ namespace GameVault.UiTests
                 window.Close();
             }
         }
+
+        [AvaloniaFact]
+        public async Task TheGamesOfSteamEpicAndGog_HaveTheirTab_WithSteamsCover_AndStartWithTheirLauncher()
+        {
+            var session = await TestSession.GetAsync();
+            List<Game> games = Games(session);
+            string cover = Path.Combine(AppContext.BaseDirectory, "couch-other-cover.png");
+            // A real picture (a drawing saved here is empty without Skia): one pixel
+            File.WriteAllBytes(cover, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+            var others = new List<GameVault.Core.Couch.OtherGame>
+            {
+                new("steam", "367520", "Hollow Knight", "steam://rungameid/367520", CoverFile: cover),
+                new("gog", "1207664643", "The Witcher 3", "/games/witcher3.exe", "-skipintro"),
+            };
+            var started = new List<string>();
+            var start = OtherLaunchersHelper.Start;
+            OtherLaunchersHelper.Start = game => started.Add(game.Launch);
+            var couch = new CouchUserControl();
+            var window = new Window { Width = 1920, Height = 1080, Content = couch };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                couch.Settings = new CouchSettings();
+                couch.Show(games, Retro(), others);
+
+                int tab = couch.Tabs.FindIndex(t => t.Name == Loc.T("On this PC"));
+                Assert.True(tab > 0);
+                Assert.Equal(new[] { "Hollow Knight", "The Witcher 3" }, couch.Tabs[tab].Items.Select(i => i.Title));
+                Assert.Equal("GOG", couch.Tabs[tab].Items[1].Tile!.Subtitle);
+                await TestSession.WaitUntil(() => { Dispatcher.UIThread.RunJobs(); return couch.Tabs[tab].Items[0].Tile!.HasCover; }, TimeSpan.FromSeconds(5), "Steam's cover");
+                Assert.False(couch.Tabs[tab].Items[1].Tile!.HasCover);// its name is written instead
+
+                couch.Navigator.Select(tab, 1);
+                couch.Handle(CouchCommand.Accept);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(new[] { "/games/witcher3.exe" }, started);
+
+                // None found: no tab
+                couch.Show(games, Retro(), new List<GameVault.Core.Couch.OtherGame>());
+                Assert.DoesNotContain(couch.Tabs, t => t.Name == Loc.T("On this PC"));
+            }
+            finally
+            {
+                OtherLaunchersHelper.Start = start;
+                window.Close();
+                File.Delete(cover);
+            }
+        }
     }
 }

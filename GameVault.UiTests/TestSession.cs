@@ -86,6 +86,8 @@ namespace GameVault.UiTests
             Directory.CreateDirectory(LibraryRoot);
             // No search of the games' themes on YouTube behind the scenarios (the themes' own test asks for it)
             gamevault.Helper.GameThemes.PreloadAtStart = false;
+            // The PC running the tests may have Steam: its real games are not the living-room mode's tabs of the tests
+            gamevault.Helper.OtherLaunchersHelper.Find = () => new();
             UserProfile profile = ProfileManager.CreateUserProfile(WebHelper.RemoveSpecialCharactersFromUrl(Server.Url));
             profile.ServerUrl = Server.Url;
             Preferences.Set(AppConfigKey.ServerUrl, Server.Url, profile.UserConfigFile, true);

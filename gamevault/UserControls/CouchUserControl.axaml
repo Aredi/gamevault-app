@@ -475,6 +475,7 @@
                                                            HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12" Opacity="0.8" />
                                                 <local:CacheImage ImageCacheType="GameCover" Data="{Binding Pc}" Stretch="UniformToFill" IsVisible="{Binding IsPc}" />
                                                 <Image Source="{Binding Retro.CoverImage}" Stretch="UniformToFill" IsVisible="{Binding IsRetro}" />
+                                                <Image Source="{Binding Tile.Cover, FallbackValue={x:Null}}" Stretch="UniformToFill" IsVisible="{Binding Tile.HasCover, FallbackValue=False}" />
                                                 <Border Width="34" Height="34" CornerRadius="17" Background="#CC05070B" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
                                                         IsVisible="{Binding !Installed}">
                                                     <Path Data="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14" Stroke="#F4F6FA" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round"
@@ -530,6 +531,7 @@
                                                         <Border IsVisible="{Binding IsTile}" Background="{DynamicResource Brush.Accent}" Opacity="0.55" />
                                                         <local:CacheImage ImageCacheType="GameCover" Data="{Binding Pc}" Stretch="UniformToFill" IsVisible="{Binding IsPc}" />
                                                         <Image Source="{Binding Retro.CoverImage}" Stretch="UniformToFill" IsVisible="{Binding IsRetro}" />
+                                                        <Image Source="{Binding Tile.Cover, FallbackValue={x:Null}}" Stretch="UniformToFill" IsVisible="{Binding Tile.HasCover, FallbackValue=False}" />
                                                     </Panel>
                                                 </Border>
                                                 <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" />
@@ -763,6 +765,7 @@
                                                     <Panel>
                                                         <local:CacheImage ImageCacheType="GameCover" Data="{Binding Pc}" Stretch="UniformToFill" IsVisible="{Binding IsPc}" />
                                                         <Image Source="{Binding Retro.CoverImage}" Stretch="UniformToFill" IsVisible="{Binding IsRetro}" />
+                                                        <Image Source="{Binding Tile.Cover, FallbackValue={x:Null}}" Stretch="UniformToFill" IsVisible="{Binding Tile.HasCover, FallbackValue=False}" />
                                                     </Panel>
                                                 </Border>
                                                 <StackPanel Grid.Column="1" Margin="28,0" VerticalAlignment="Center">

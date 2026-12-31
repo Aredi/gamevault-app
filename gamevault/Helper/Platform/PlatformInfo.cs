@@ -157,6 +157,21 @@ namespace gamevault.Helper.Platform
             Open(path);
         }
 
+        /// <summary>A launcher's own link: Steam's or Epic's, nothing else (the shell would start anything given).</summary>
+        public static bool IsLauncherLink(string? link) =>
+            Uri.TryCreate(link, UriKind.Absolute, out Uri? uri) && (uri.Scheme == "steam" || uri.Scheme == "com.epicgames.launcher");
+
+        /// <summary>Starts a game of another launcher by its link ("steam://rungameid/…").</summary>
+        public static void OpenLauncherLink(string link)
+        {
+            if (!IsLauncherLink(link))
+            {
+                GameVault.Core.Log.Info($"Not opened, not a launcher's link: {link}");
+                return;
+            }
+            Open(link);
+        }
+
         private static void Open(string target)
         {
             try
