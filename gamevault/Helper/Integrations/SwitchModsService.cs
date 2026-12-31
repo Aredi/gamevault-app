@@ -80,7 +80,8 @@ namespace gamevault.Helper.Integrations
             Changed?.Invoke(game);
         }
 
-        private static async Task OpenAsync(string archive, string folder)
+        /// <summary>Opens a mod's archive (.zip by .NET, the others by 7-Zip) in this folder.</summary>
+        internal static async Task OpenAsync(string archive, string folder)
         {
             Directory.CreateDirectory(folder);
             if (Path.GetExtension(archive).Equals(".zip", StringComparison.OrdinalIgnoreCase))

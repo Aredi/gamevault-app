@@ -1014,7 +1014,7 @@ namespace GameVault.UiTests
                 }
                 // GameBanana (GameBanana.Api = Url + "/gb"): one game, a mod and an adult one, the mod's files by version
                 else if (path == "/gb/Util/Search/Results")
-                    await Json(response, new { _aMetadata = new { _bIsComplete = true }, _aRecords = new object[] { new { _idRow = 42, _sName = "1-2-Switch" } } });
+                    await Json(response, new { _aMetadata = new { _bIsComplete = true }, _aRecords = new object[] { new { _idRow = 42, _sName = request.QueryString["_sSearchString"] is { Length: > 0 } searched ? searched : "1-2-Switch" } } });
                 else if (path == "/gb/Mod/Index")
                     await Json(response, new
                     {

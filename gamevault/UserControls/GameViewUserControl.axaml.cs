@@ -114,6 +114,7 @@ namespace gamevault.UserControls
                 _ = ShowRemovedFilesAsync();
                 _ = ShowAchievementsAsync();
                 uiVersions.Show(ViewModel.Game);
+                ShowMods();
                 PrepareMarkdownElements();
                 _ = Task.Run(async () =>
                 {
@@ -182,6 +183,7 @@ namespace gamevault.UserControls
             PrepareMarkdownElements();
             _ = ShowAchievementsAsync();
             uiVersions.Show(ViewModel.Game);
+            ShowMods();
             this.IsEnabled = true;
         }
         public void RefreshGame(Game game)
@@ -222,6 +224,7 @@ namespace gamevault.UserControls
             ViewModel.IsDownloaded = IsGameDownloaded(ViewModel.Game);
             ViewModel.IsUpdateAvailable = HasUpdate(ViewModel.Game);
             uiVersions.Show(ViewModel.Game);
+            ShowMods();
         });
         private static bool HasUpdate(Game? game)
         {
@@ -274,6 +277,13 @@ namespace gamevault.UserControls
                     await ShowRemovedFilesAsync();
             }
             finally { uiRemoved.IsEnabled = true; }
+        }
+
+        /// <summary>The mods of the game installed here.</summary>
+        private void ShowMods()
+        {
+            string? installation = ViewModel.Game is Game game ? InstallViewModel.Instance.InstalledGames.FirstOrDefault(g => g.Key.ID == game.ID).Value : null;
+            uiMods.Show(ViewModel.Game, installation);
         }
 
         /// <summary>The crack's achievements of the game installed here, and the other players' counts.</summary>

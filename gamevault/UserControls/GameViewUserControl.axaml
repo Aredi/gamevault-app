@@ -549,6 +549,8 @@
 
                             <local:AchievementsPanel x:Name="uiAchievements" />
 
+                            <local:PcModsPanel x:Name="uiMods" />
+
                             <local:PcHelpPanel x:Name="uiPcHelp" />
 
                             <StackPanel Spacing="10" IsVisible="{Binding HasOtherPlayers}">

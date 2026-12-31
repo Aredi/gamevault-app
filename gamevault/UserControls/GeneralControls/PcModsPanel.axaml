@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:gamevault.Localization"
+             xmlns:local="clr-namespace:gamevault.UserControls"
+             x:Class="gamevault.UserControls.PcModsPanel" IsVisible="False">
+    <!-- A PC game's mods: found on GameBanana, put in its folder, taken away with the game's files put back -->
+    <StackPanel Spacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Classes="sectionTitle" Text="{l:T 'Mods'}" VerticalAlignment="Center" />
+            <TextBlock x:Name="uiCount" Classes="muted" FontSize="13" VerticalAlignment="Center" />
+        </StackPanel>
+        <Border CornerRadius="12" Background="{DynamicResource Brush.Surface}" Padding="16,12">
+            <StackPanel Spacing="10">
+                <TextBlock x:Name="uiEmpty" Classes="muted" FontSize="13" TextWrapping="Wrap"
+                           Text="{l:T 'No mod yet. Find some made by the players: a better picture, more frames per second, new outfits...'}" />
+                <ItemsControl x:Name="uiMods">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="6" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:PcModRow">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock FontSize="14" TextTrimming="CharacterEllipsis" Text="{Binding Name}" />
+                                    <TextBlock Classes="muted" FontSize="12" Text="{Binding Detail}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="link" FontSize="12" VerticalAlignment="Center" Content="{l:T 'Remove'}" Click="Remove_Click" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="uiFind" Classes="action small" Click="Find_Click" Content="{l:T 'Find mods'}" />
+                    <TextBlock x:Name="uiStatus" Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

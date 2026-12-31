@@ -235,7 +235,7 @@ namespace GameVault.Core.Library
         /// The path with the case of the folders and file already on disk: a crack's "plugins/Steam_api64.dll" lands on
         /// the game's "Plugins/steam_api64.dll" on Linux too, not next to it.
         /// </summary>
-        private static string AsOnDisk(string installation, string target)
+        internal static string AsOnDisk(string installation, string target)
         {
             string path = installation;
             foreach (string part in Path.GetRelativePath(installation, target).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))

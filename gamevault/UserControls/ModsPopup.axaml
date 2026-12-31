@@ -15,7 +15,7 @@
                 </Button>
             </Grid>
             <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,12"
-                       Text="{l:T 'These mods come from GameBanana: players made them, SanctuaryVault did not test them. If the game no longer starts, turn the mod off on the game page.'}" />
+                       Text="{l:T 'These mods come from GameBanana: players made them, SanctuaryVault did not test them. If the game no longer starts, turn the mod off or remove it on the game page.'}" />
             <TextBox Grid.Row="2" x:Name="uiSearch" Watermark="{l:T 'Search a mod'}" Margin="0,0,0,10" />
 
             <Grid Grid.Row="3" RowDefinitions="*,Auto">
