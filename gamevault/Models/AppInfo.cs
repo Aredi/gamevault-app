@@ -98,6 +98,8 @@ namespace gamevault.Models
         HypervisorNoticesSeen,
         //Status of each game request last seen (id -> status), to tell when one is added or refused
         GameRequestStatuses,
+        //The wished games (Steam numbers) already told as out
+        WishlistToldOut,
         //This PC for "Install on my PC" (profileconfig): the id the web page asks for
         RemoteDeviceId,
         RommToken,

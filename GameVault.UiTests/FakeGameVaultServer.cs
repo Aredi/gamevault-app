@@ -188,6 +188,14 @@ namespace GameVault.UiTests
         public ConcurrentDictionary<int, object> PcHelp { get; } = new();
         /// <summary>The year's recap the service answers (GET /recap/{year}); none: 404 like an older service.</summary>
         public object? Recap { get; set; }
+        /// <summary>What Steam's store search finds (GET /steam/search), whatever is searched.</summary>
+        public List<object> SteamSearch { get; } = new();
+        /// <summary>The Steam games the service knows (as /wishlist shows them), by Steam number: only these can be wished.</summary>
+        public ConcurrentDictionary<int, object> SteamGames { get; } = new();
+        /// <summary>The player's wishlist, by Steam number, the last added first; null: the service keeps none (404).</summary>
+        public List<int>? Wished { get; set; }
+        /// <summary>The calendar (GET /wishlist/calendar).</summary>
+        public List<object> WishCalendar { get; } = new();
         /// <summary>Steam's achievements of a game (GET /steam/achievements/{appId}), by Steam number; none: 404.</summary>
         public ConcurrentDictionary<string, object> SteamAchievements { get; } = new();
         /// <summary>The players' achievement counts of a PC game (GET /pc-achievements/{id}), by game.</summary>
@@ -1055,6 +1063,40 @@ namespace GameVault.UiTests
                         await Json(response, Recap);
                     else
                         response.StatusCode = 404;
+                }
+                else if (path == "/steam/search")
+                    await Json(response, SteamSearch);
+                else if (path == "/wishlist" && request.HttpMethod == "GET")
+                {
+                    if (Wished == null)
+                        response.StatusCode = 404;
+                    else
+                    {
+                        List<object> shown;
+                        lock (Wished)
+                            shown = Wished.Where(SteamGames.ContainsKey).Select(id => SteamGames[id]).ToList();
+                        await Json(response, shown);
+                    }
+                }
+                else if (path == "/wishlist/calendar")
+                    await Json(response, WishCalendar);
+                else if ((match = Regex.Match(path, @"^/wishlist/(\d+)$")).Success && Wished != null)
+                {
+                    int appId = int.Parse(match.Groups[1].Value);
+                    lock (Wished)
+                    {
+                        if (request.HttpMethod == "DELETE")
+                            Wished.Remove(appId);
+                        else if (SteamGames.ContainsKey(appId) && !Wished.Contains(appId))
+                            Wished.Insert(0, appId);
+                    }
+                    if (request.HttpMethod != "DELETE" && !SteamGames.ContainsKey(appId))
+                    {
+                        response.StatusCode = 404;
+                        await Json(response, new { error = "Steam does not know this game, or did not answer." });
+                    }
+                    else
+                        await Json(response, new { });
                 }
                 else if ((match = Regex.Match(path, @"^/steam/achievements/(\d+)$")).Success && request.HttpMethod == "GET")
                 {

@@ -1,0 +1,106 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="clr-namespace:gamevault.Localization"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:gamevault.UserControls"
+             x:Class="gamevault.UserControls.WishlistPopup"
+             Width="660" Focusable="True">
+    <!-- The games the player waits for (Steam's), and what everyone on the server waits for, by release date -->
+    <Border Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1" CornerRadius="18">
+        <Grid RowDefinitions="Auto,*" Margin="22,18,22,22">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Path Data="{StaticResource IconBookmark}" Fill="{DynamicResource Brush.Accent}" Width="16" Height="18" Stretch="Uniform" VerticalAlignment="Center" />
+                    <TextBlock Classes="sectionTitle" Text="{l:T 'My wishlist'}" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="round small" Click="Close_Click" ToolTip.Tip="{l:T 'Close'}">
+                    <Path Data="m11.25 4.75l-6.5 6.5m0-6.5l6.5 6.5" Stroke="{DynamicResource Brush.Foreground}" StrokeThickness="1.8" Fill="Transparent" Width="11" Height="11" Stretch="Uniform" />
+                </Button>
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" MaxHeight="620" Margin="0,12,0,0" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="12" Margin="0,0,10,0">
+                    <TextBlock x:Name="uiUnavailable" Classes="muted" IsVisible="False" TextWrapping="Wrap" Text="{l:T 'This server keeps no wishlists yet.'}" />
+
+                    <StackPanel x:Name="uiContent" Spacing="12">
+                        <TextBox x:Name="uiSearch" Watermark="{l:T 'Find a game on Steam to wait for it'}" MaxLength="100" />
+                        <ItemsControl x:Name="uiFound">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="4" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:FoundRow">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <Border Width="92" Height="34" CornerRadius="5" ClipToBounds="True" Background="{DynamicResource Brush.Surface}">
+                                            <local:CacheImage UseUriSource="True" DoNotCache="True" Data="{Binding Image}" Stretch="UniformToFill" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Margin="10,0" VerticalAlignment="Center" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <Button Grid.Column="2" Classes="ghost small" Click="Add_Click" Content="{Binding AddText}" IsEnabled="{Binding CanAdd}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="uiStatus" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
+
+                        <TextBlock Classes="muted" FontSize="11" FontWeight="Bold" LetterSpacing="1.2" Margin="0,6,0,0" Text="{l:T 'GAMES I AM WAITING FOR'}" />
+                        <TextBlock x:Name="uiEmpty" Classes="muted" FontSize="13" TextWrapping="Wrap" IsVisible="False"
+                                   Text="{l:T 'Nothing yet. Find a game above: you are told when it comes out, and when it arrives on the server.'}" />
+                        <ItemsControl x:Name="uiMine">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:WishRow">
+                                    <Border CornerRadius="10" Background="{DynamicResource Brush.Surface}" Padding="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                            <Border Width="120" Height="45" CornerRadius="6" ClipToBounds="True">
+                                                <local:CacheImage UseUriSource="True" DoNotCache="True" Data="{Binding Game.Image}" Stretch="UniformToFill" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Spacing="2">
+                                                <TextBlock FontWeight="SemiBold" Text="{Binding Game.Name}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Classes="muted" FontSize="12" Text="{Binding When}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2" Classes="action small" Click="Open_Click" IsVisible="{Binding InLibrary}" Content="{l:T 'In the library'}" VerticalAlignment="Center" />
+                                            <Button Grid.Column="2" Classes="ghost small" Click="Ask_Click" IsVisible="{Binding CanAsk}" Content="{Binding AskText}" IsEnabled="{Binding AskEnabled}" VerticalAlignment="Center" />
+                                            <Button Grid.Column="3" Classes="round small" Margin="8,0,0,0" Click="Remove_Click" ToolTip.Tip="{l:T 'Remove from my wishlist'}" VerticalAlignment="Center">
+                                                <Path Data="{StaticResource IconTrash}" Width="13" Height="13" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Classes="muted" FontSize="11" FontWeight="Bold" LetterSpacing="1.2" Margin="0,10,0,0" Text="{l:T 'COMING SOON, AWAITED ON THE SERVER'}" />
+                        <TextBlock x:Name="uiNoCalendar" Classes="muted" FontSize="13" TextWrapping="Wrap" IsVisible="False" Text="{l:T 'No awaited game has a coming date.'}" />
+                        <ItemsControl x:Name="uiCalendar">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="4" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:CalendarRow">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock FontSize="13" FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}" Margin="0,8,0,0" Text="{Binding Month}" IsVisible="{Binding StartsMonth}" />
+                                        <Grid ColumnDefinitions="64,*,Auto">
+                                            <TextBlock FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding Day}" />
+                                            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                                <TextBlock FontSize="13" Text="{Binding Entry.Game.Name}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Classes="muted" FontSize="12" Text="{Binding Who}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2" Classes="ghost small" Click="AddFromCalendar_Click" IsVisible="{Binding CanAdd}" Content="{l:T 'Wait for it too'}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>

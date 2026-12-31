@@ -146,6 +146,7 @@ namespace gamevault.Helper
             "This invitation code is not valid or was already used.",
             "No account of this name waits for its activation.",
             "The game server could not activate the account.",
+            "A wishlist holds {0} games at most.",
         };
         private static readonly Lazy<(Regex Pattern, string Text)[]> serverPatterns = new(() => ServerTexts
             .Select(text => (new Regex("^" + Regex.Replace(Regex.Escape(text), @"\\\{(\d)}", "(?<v$1>.+?)") + "$"), text)).ToArray());

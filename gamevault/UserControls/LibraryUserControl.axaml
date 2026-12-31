@@ -165,6 +165,9 @@
                             </ToggleButton>
                         </StackPanel>
                     </Border>
+                    <Button Classes="round small" x:Name="uiWishlist" ToolTip.Tip="{l:T 'My wishlist and the coming games'}" Click="Wishlist_Click">
+                        <Path Data="{StaticResource IconBookmark}" Width="13" Height="15" />
+                    </Button>
                     <Button Classes="round small" ToolTip.Tip="{l:T 'Ask for a game'}" Click="AskForGame_Click">
                         <Path Data="{StaticResource IconAddSimple}" Width="15" Height="15" />
                     </Button>

@@ -185,6 +185,43 @@ namespace GameVault.Uploader.Tests
         }
     }
 
+    /// <summary>
+    /// Steam's store: searching "hollow" finds Hollow Knight (367520, out) and Silksong (1030300); the details of these,
+    /// of a game coming next month (2000001), of one without a date (2000002) and of one out 3 months ago (2000003).
+    /// </summary>
+    internal sealed class FakeSteamStore : HttpMessageHandler
+    {
+        public static string Soon => DateTime.UtcNow.AddMonths(1).ToString("d MMM, yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        private static string Old => DateTime.UtcNow.AddMonths(-3).ToString("d MMM, yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string path = request.RequestUri!.AbsolutePath, query = request.RequestUri.Query;
+            if (path == "/api/storesearch/")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"total":3,"items":[{"type":"app","name":"Hollow Knight","id":367520,"tiny_image":"https://img/367520.jpg"},{"type":"app","name":"Hollow Knight: Silksong","id":1030300},{"type":"sub","name":"Bundle","id":5}]}"""),
+                });
+            var games = new Dictionary<string, (string Name, bool Soon, string Date)>
+            {
+                ["367520"] = ("Hollow Knight", false, "24 Feb, 2017"),
+                ["2000001"] = ("Next Month", true, Soon),
+                ["2000002"] = ("Someday", true, "Coming soon"),
+                ["2000003"] = ("Old News", false, Old),
+            };
+            var id = System.Text.RegularExpressions.Regex.Match(query, @"appids=(\d+)").Groups[1].Value;
+            if (path == "/api/appdetails" && games.TryGetValue(id, out var game))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new Dictionary<string, object>
+                    {
+                        [id] = new { success = true, data = new { name = game.Name, header_image = $"https://img/{id}.jpg", release_date = new { coming_soon = game.Soon, date = game.Date } } },
+                    }),
+                });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new Dictionary<string, object> { [id] = new { success = false } }) });
+        }
+    }
+
     /// <summary>ProtonDB's summaries: Elden Ring (1245620) is gold, every other game has no report.</summary>
     internal sealed class FakeProtonDb : HttpMessageHandler
     {
@@ -375,6 +412,7 @@ namespace GameVault.Uploader.Tests
         private readonly FakeWiki wiki = new();
         private readonly FakeProtonDb protonDb = new();
         private readonly FakeSteam steam = new();
+        private readonly FakeSteamStore steamStore = new();
         private readonly FakeGameVault gameVault = new();
         private readonly FakeRequestsBot bot = new();
         private readonly FakeRomm romm = new();
@@ -395,6 +433,7 @@ namespace GameVault.Uploader.Tests
             AdminCheck.ClearCache();
             RommProxy.ClearCache();
             SteamAchievements.ClearCache();
+            SteamStore.ClearCache();
             factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
             {
                 host.UseSetting("GAMEVAULT_URL", "http://gamevault.test");
@@ -434,6 +473,7 @@ namespace GameVault.Uploader.Tests
                     services.AddHttpClient<PcGamingWiki>().ConfigurePrimaryHttpMessageHandler(() => wiki);
                     services.AddHttpClient<ProtonDb>().ConfigurePrimaryHttpMessageHandler(() => protonDb);
                     services.AddHttpClient<SteamAchievements>().ConfigurePrimaryHttpMessageHandler(() => steam);
+                    services.AddHttpClient<SteamStore>().ConfigurePrimaryHttpMessageHandler(() => steamStore);
                 });
             });
         }
@@ -1940,6 +1980,55 @@ namespace GameVault.Uploader.Tests
             using JsonDocument mine = JsonDocument.Parse(await Client("admin").GetStringAsync("/pc-achievements/players/2"));
             Assert.Equal(2, mine.RootElement.GetProperty("earned").GetInt32());
             Assert.Equal(1, mine.RootElement.GetProperty("complete").GetInt32());
+        }
+
+        [Fact]
+        public async Task AWishlist_FindsGamesOnSteam_AndTheCalendarShowsWhatComes_WithWhoWaits()
+        {
+            using JsonDocument found = JsonDocument.Parse(await Client("user").GetStringAsync("/steam/search?q=hollow"));
+            Assert.Equal(new[] { 367520, 1030300 }, found.RootElement.EnumerateArray().Select(f => f.GetProperty("appId").GetInt32()));// not the bundle
+
+            Assert.Equal(HttpStatusCode.OK, (await Client("user").PutAsync("/wishlist/2000001", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Client("user").PutAsync("/wishlist/2000002", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Client("user").PutAsync("/wishlist/367520", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Client("admin").PutAsync("/wishlist/2000001", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Client("admin").PutAsync("/wishlist/2000003", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await Client("user").PutAsync("/wishlist/99", null)).StatusCode);// Steam does not know it
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Client(null).PutAsync("/wishlist/367520", null)).StatusCode);
+
+            using JsonDocument mine = JsonDocument.Parse(await Client("user").GetStringAsync("/wishlist"));
+            var list = mine.RootElement.EnumerateArray().ToList();
+            Assert.Equal(new[] { 367520, 2000002, 2000001 }, list.Select(w => w.GetProperty("appId").GetInt32()));// the last added first
+            Assert.True(list[0].GetProperty("isOut").GetBoolean());
+            Assert.Equal("2017-02-24", list[0].GetProperty("release").GetProperty("date").GetString());
+            Assert.Equal(JsonValueKind.Null, list[1].GetProperty("release").ValueKind);
+            Assert.Equal("Coming soon", list[1].GetProperty("dateText").GetString());
+            Assert.False(list[2].GetProperty("isOut").GetBoolean());
+
+            // The calendar: what is to come, dated first, with who waits; not the games out long ago
+            using JsonDocument calendar = JsonDocument.Parse(await Client("user").GetStringAsync("/wishlist/calendar"));
+            var rows = calendar.RootElement.EnumerateArray().ToList();
+            Assert.Equal(new[] { 2000001, 2000002 }, rows.Select(r => r.GetProperty("game").GetProperty("appId").GetInt32()));
+            Assert.Equal(2, rows[0].GetProperty("players").GetArrayLength());
+
+            Assert.Equal(HttpStatusCode.OK, (await Client("user").DeleteAsync("/wishlist/2000001")).StatusCode);
+            using JsonDocument after = JsonDocument.Parse(await Client("user").GetStringAsync("/wishlist/calendar"));
+            Assert.Equal(1, after.RootElement[0].GetProperty("players").GetArrayLength());
+        }
+
+        [Theory]
+        [InlineData("4 Sep, 2025", "2025-09-04", "day")]
+        [InlineData("Sep 4, 2025", "2025-09-04", "day")]
+        [InlineData("March 2027", "2027-03-01", "month")]
+        [InlineData("Q2 2027", "2027-04-01", "quarter")]
+        [InlineData("2027", "2027-01-01", "year")]
+        [InlineData("Coming soon", null, null)]
+        [InlineData("To be announced", null, null)]
+        public void SteamsReleaseDates_AreRead_WithHowPreciseTheyAre(string text, string? date, string? precision)
+        {
+            var release = SteamStore.ParseRelease(text);
+            Assert.Equal(date, release?.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal(precision, release?.Precision);
         }
     }
 }

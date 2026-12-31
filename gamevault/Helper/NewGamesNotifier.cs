@@ -24,6 +24,7 @@ namespace gamevault.Helper
             timer ??= new Timer(async _ =>
             {
                 await CheckAsync();
+                await WishlistService.CheckOutAsync();
                 UserControls.YearRecapPopup.TellOnce(DateTime.Now);
             }, null, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(15));
         }
@@ -61,6 +62,9 @@ namespace gamevault.Helper
                 foreach (Game game in added)
                     await ChatService.Instance.AnnounceAsync(ChatGame.Of(game, invite: false));
                 ToastMessageHelper.CreateToastMessage(title, names);
+                // The ones the player waited for
+                foreach (Game game in (await WishlistService.WishedAmongAsync(added)).Take(3))
+                    ToastMessageHelper.ShowAsIs(Loc.F("{0} is on SanctuaryVault", game.Title), Loc.T("It was on your wishlist."));
                 MainWindowViewModel.Instance.AppBarText = Loc.F("{0}: {1}", title, names);
                 Log.Info($"{title}: {names}");
                 // The row of recently added games is only loaded with the library otherwise

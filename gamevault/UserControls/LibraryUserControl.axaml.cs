@@ -540,6 +540,11 @@ namespace gamevault.UserControls
             e.Handled = true;
             MainWindowViewModel.Instance.OpenPopup(new GameRequestsUserControl(uiSearch.Text?.Trim() ?? ""));
         }
+        private void Wishlist_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            MainWindowViewModel.Instance.OpenPopup(new WishlistPopup());
+        }
         private void RandomGame_Click(object sender, RoutedEventArgs e)
         {
             e.Handled = true;
