@@ -545,6 +545,8 @@
                                 </Border>
                             </StackPanel>
 
+                            <local:VersionsPanel x:Name="uiVersions" />
+
                             <local:AchievementsPanel x:Name="uiAchievements" />
 
                             <local:PcHelpPanel x:Name="uiPcHelp" />

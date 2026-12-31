@@ -127,7 +127,7 @@ namespace gamevault.UserControls
         private DeltaPlan? FetchPieces(Game game, long size, CancellationToken cancel)
         {
             string files = Path.Combine(ViewModel.InstallPath, "Files");
-            string url = $"{SettingsViewModel.Instance.ServerUrl}/api/games/{game.ID}/download";
+            string url = DownloadUrl(game);
             var shown = Stopwatch.StartNew();
             using var served = new RangeStream(size, from => OpenFrom(url, from, size));
             // A read waiting for the network does not see the cancellation: its connection is closed

@@ -1306,6 +1306,17 @@ namespace GameVault.UiTests
                     response.StatusCode = ZeroTierNetworks.TryRemove(match.Groups[1].Value, out _) ? 200 : 404;
                 else if (path == "/api/status")
                     await Json(response, new { status = "HEALTHY", version = "17.0.1", registration_enabled = true, required_registration_fields = Array.Empty<string>(), available_authentication_methods = new[] { "basic" } });
+                else if ((match = Regex.Match(path, @"^/api/game/(\d+)/versions/(\d+)$")).Success && request.HttpMethod == "DELETE")
+                {
+                    int gameId = int.Parse(match.Groups[1].Value), versionId = int.Parse(match.Groups[2].Value);
+                    VersionsDeleted.Enqueue((gameId, versionId));
+                    if (games.TryGetValue(gameId, out var withVersions))
+                        withVersions.Game.Versions?.RemoveAll(v => v.Id == versionId);
+                    versionFiles.TryRemove((gameId, versionId), out _);
+                    response.StatusCode = 204;
+                }
+                else if ((match = Regex.Match(path, @"^/api/game/(\d+)/versions/(\d+)$")).Success)
+                    await Download(context, int.Parse(match.Groups[1].Value), int.Parse(match.Groups[2].Value));
                 else if ((match = Regex.Match(path, @"^/api/games/(\d+)/download$")).Success)
                     await Download(context, int.Parse(match.Groups[1].Value));
                 else if ((match = Regex.Match(path, @"^/api/games/(\d+)$")).Success && request.HttpMethod == "PUT" && games.TryGetValue(int.Parse(match.Groups[1].Value), out var mapped))
@@ -1394,9 +1405,28 @@ namespace GameVault.UiTests
 
         /// <summary>Adds a game as it comes from the server with its metadata (the showcase uses real games).</summary>
         public void AddGame(Game game, byte[] file) => games[game.ID] = (game, file);
+
+        private readonly ConcurrentDictionary<(int Game, int Version), byte[]> versionFiles = new();
+        /// <summary>The versions downloaded by their own route (GET /api/game/{id}/versions/{versionId}).</summary>
+        public ConcurrentQueue<(int Game, int Version)> VersionDownloads { get; } = new();
+        /// <summary>The versions an administrator deleted (DELETE /api/game/{id}/versions/{versionId}).</summary>
+        public ConcurrentQueue<(int Game, int Version)> VersionsDeleted { get; } = new();
+
+        /// <summary>
+        /// Another version of a game, as GameVault 17 keeps them: the game's own file is its default (newest) version.
+        /// The game's own file becomes version <paramref name="defaultId"/> of the list the first time.
+        /// </summary>
+        public void AddVersion(int gameId, int versionId, string fileName, byte[] file, string? version, DateTime addedAt, int defaultId = 1)
+        {
+            var (game, newest) = games[gameId];
+            game.Versions ??= new() { new GameVersionFile { Id = defaultId, FilePath = game.Path, Version = game.Version, Size = newest.Length.ToString(), IndexedAt = DateTime.UtcNow } };
+            versionFiles[(gameId, defaultId)] = newest;
+            game.Versions.Add(new GameVersionFile { Id = versionId, FilePath = $"/files/{fileName}", Version = version, Size = file.Length.ToString(), IndexedAt = addedAt });
+            versionFiles[(gameId, versionId)] = file;
+        }
         public void RemoveGame(int id) => games.TryRemove(id, out _);
 
-        private async Task Download(HttpListenerContext context, int id)
+        private async Task Download(HttpListenerContext context, int id, int? versionId = null)
         {
             var response = context.Response;
             if (!games.TryGetValue(id, out var entry))
@@ -1405,6 +1435,17 @@ namespace GameVault.UiTests
                 return;
             }
             byte[] file = entry.File;
+            string name = Path.GetFileName(entry.Game.Path);
+            if (versionId is int asked)
+            {
+                VersionDownloads.Enqueue((id, asked));
+                if (!versionFiles.TryGetValue((id, asked), out file!))
+                {
+                    response.StatusCode = 404;
+                    return;
+                }
+                name = Path.GetFileName(entry.Game.Versions!.First(v => v.Id == asked).FilePath!);
+            }
             if (DamageNextDownload.TryRemove(id, out _))
             {
                 file = (byte[])file.Clone();
@@ -1436,7 +1477,7 @@ namespace GameVault.UiTests
                 response.Headers["Accept-Ranges"] = "bytes";
                 response.Headers["X-Download-Size"] = (last - start + 1).ToString();
             }
-            response.Headers["Content-Disposition"] = $"attachment; filename=\"{Path.GetFileName(entry.Game.Path)}\"";
+            response.Headers["Content-Disposition"] = $"attachment; filename=\"{name}\"";
             response.ContentType = "application/octet-stream";
             long length = last - start + 1;
             response.ContentLength64 = length;

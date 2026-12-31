@@ -113,6 +113,7 @@ namespace gamevault.UserControls
                 ViewModel.IsUpdateAvailable = HasUpdate(ViewModel.Game);
                 _ = ShowRemovedFilesAsync();
                 _ = ShowAchievementsAsync();
+                uiVersions.Show(ViewModel.Game);
                 PrepareMarkdownElements();
                 _ = Task.Run(async () =>
                 {
@@ -180,6 +181,7 @@ namespace gamevault.UserControls
             ViewModel.IsUpdateAvailable = HasUpdate(ViewModel.Game);
             PrepareMarkdownElements();
             _ = ShowAchievementsAsync();
+            uiVersions.Show(ViewModel.Game);
             this.IsEnabled = true;
         }
         public void RefreshGame(Game game)
@@ -219,6 +221,7 @@ namespace gamevault.UserControls
             ViewModel.IsInstalled = IsGameInstalled(ViewModel.Game);
             ViewModel.IsDownloaded = IsGameDownloaded(ViewModel.Game);
             ViewModel.IsUpdateAvailable = HasUpdate(ViewModel.Game);
+            uiVersions.Show(ViewModel.Game);
         });
         private static bool HasUpdate(Game? game)
         {

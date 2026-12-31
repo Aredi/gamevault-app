@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.Serialization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace gamevault.Models
@@ -127,6 +128,13 @@ namespace gamevault.Models
         [JsonPropertyName("provider_metadata")]
         public List<GameMetadata> ProviderMetadata { get; set; }
 
+        /// <summary>
+        /// SanctuaryVault's own: the version to download instead of the server's default (a player going back to an
+        /// older one). Kept with the download, so a download continued later is still that version.
+        /// </summary>
+        [JsonPropertyName("sanctuary_version_id")]
+        public int? DownloadVersionId { get; set; }
+
         /// <summary>The files of this game on the server, one per version (when the server sends them).</summary>
         [JsonPropertyName("versions")]
         public List<GameVersionFile>? Versions { get; set; }
@@ -174,10 +182,44 @@ namespace gamevault.Models
     /// <summary>One file (version) of a game on the server.</summary>
     public class GameVersionFile
     {
+        [JsonPropertyName("id")]
+        public int Id { get; set; }
+
         [JsonPropertyName("file_path")]
         public string? FilePath { get; set; }
 
         [JsonPropertyName("version")]
         public string? Version { get; set; }
+
+        /// <summary>Bytes; GameVault sends a big number as text.</summary>
+        [JsonPropertyName("size")]
+        [JsonConverter(typeof(TextOrNumberConverter))]
+        public string? Size { get; set; }
+
+        [JsonPropertyName("created_at")]
+        public DateTime? CreatedAt { get; set; }
+
+        [JsonPropertyName("indexed_at")]
+        public DateTime? IndexedAt { get; set; }
+    }
+
+    /// <summary>A value GameVault sends as text or as a number, kept as text.</summary>
+    public sealed class TextOrNumberConverter : JsonConverter<string?>
+    {
+        public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.TokenType switch
+        {
+            JsonTokenType.String => reader.GetString(),
+            JsonTokenType.Number => reader.TryGetInt64(out long whole) ? whole.ToString(System.Globalization.CultureInfo.InvariantCulture) : reader.GetDouble().ToString(System.Globalization.CultureInfo.InvariantCulture),
+            JsonTokenType.Null => null,
+            _ => throw new JsonException("A text or a number was expected."),
+        };
+
+        public override void Write(Utf8JsonWriter writer, string? value, JsonSerializerOptions options)
+        {
+            if (value == null)
+                writer.WriteNullValue();
+            else
+                writer.WriteStringValue(value);
+        }
     }
 }

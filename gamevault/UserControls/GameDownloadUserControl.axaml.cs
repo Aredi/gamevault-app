@@ -61,6 +61,7 @@ namespace gamevault.UserControls
 
             string folderName = GameFolderName(ViewModel.Game);
             m_DownloadPath = Path.Combine(rootDirectory, "GameVault", "Downloads", folderName);
+            ViewModel.Game = WithChosenVersion(m_DownloadPath, game, download);
             ViewModel.InstallPath = installPath ?? Path.Combine(rootDirectory, "GameVault", "Installations", folderName);
             sevenZipHelper = new SevenZipHelper();
             InitRetryTimer();
@@ -112,7 +113,7 @@ namespace gamevault.UserControls
         }
         public void Refresh(Game game)
         {
-            ViewModel.Game = game;
+            ViewModel.Game = WithChosenVersion(m_DownloadPath, game, starting: false);
         }
         private void UpdateDataSizeUI()
         {
@@ -442,7 +443,7 @@ namespace gamevault.UserControls
             {
                 additionalRequestHeaders.Add("X-Download-Speed-Limit", SettingsViewModel.Instance.DownloadLimit.ToString());
             }
-            client = new HttpClientDownloadWithProgress($"{SettingsViewModel.Instance.ServerUrl}/api/games/{ViewModel.Game.ID}/download", m_DownloadPath, Path.GetFileName(ViewModel.Game.Path), additionalRequestHeaders);
+            client = new HttpClientDownloadWithProgress(DownloadUrl(ViewModel.Game), m_DownloadPath, Path.GetFileName(ViewModel.Game.Path), additionalRequestHeaders);
             client.Connections = SettingsViewModel.Instance.DownloadConnections;
             client.ProgressChanged += DownloadProgress;
             startTime = DateTime.Now;
