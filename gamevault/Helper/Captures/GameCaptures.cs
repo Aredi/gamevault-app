@@ -107,6 +107,13 @@ namespace gamevault.Helper
         /// <summary>A game started or ended (not on the UI thread for the PC games).</summary>
         public static event Action? InGameChanged;
 
+        /// <summary>For the tests: no game runs, whatever an earlier scenario started without ending it.</summary>
+        internal static void NoGameForTests()
+        {
+            retroPlaying = null;
+            pcRunning = false;
+        }
+
         /// <summary>The tracker's minute: whether a PC game runs.</summary>
         public static void PcRunning(bool running)
         {

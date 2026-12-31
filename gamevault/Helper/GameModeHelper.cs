@@ -36,6 +36,12 @@ namespace gamevault.Helper
                 if (GameCaptures.InGame) Enter();
                 else Leave();
             };
+            // Turned off during a game: the apps come back and the notifications held are shown now
+            SettingsViewModel.Instance.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SettingsViewModel.GameMode) && !SettingsViewModel.Instance.GameMode)
+                    Leave();
+            };
         }
 
         /// <summary>A PC game started from the client: on at once, not at the tracker's next minute; off again if it is never seen running.</summary>
@@ -54,7 +60,7 @@ namespace gamevault.Helper
         {
             lock (gate)
             {
-                if (!active)
+                if (!active || !SettingsViewModel.Instance.GameMode)
                     return false;
                 held.Add((title, message));
                 return true;

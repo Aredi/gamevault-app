@@ -14,6 +14,9 @@ namespace GameVault.UiTests
             if (!OperatingSystem.IsLinux())
                 return;// the stand-in app is a copy of sleep
             await TestSession.GetAsync();
+            // A retro game an earlier scenario started is still "in game": the end of this one would not be seen
+            GameCaptures.NoGameForTests();
+            SettingsViewModel.Instance.GameMode = false;
             string app = Path.Combine(IsolatedHome.Root, "apps", "gvmodeapp");
             Directory.CreateDirectory(Path.GetDirectoryName(app)!);
             File.Copy("/bin/sleep", app, true);
@@ -56,6 +59,12 @@ namespace GameVault.UiTests
             if (!OperatingSystem.IsLinux())
                 return;
             await TestSession.GetAsync();
+            GameCaptures.NoGameForTests();
+            // On from a game started by an earlier scenario: turned off, it holds nothing more
+            SettingsViewModel.Instance.GameMode = true;
+            GameModeHelper.GameLaunched();
+            Assert.True(GameModeHelper.Hold("Download Complete", "Earlier"));
+            SettingsViewModel.Instance.GameMode = false;
             string app = Path.Combine(IsolatedHome.Root, "apps", "gvmodeoff");
             Directory.CreateDirectory(Path.GetDirectoryName(app)!);
             File.Copy("/bin/sleep", app, true);
