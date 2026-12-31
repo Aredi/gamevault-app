@@ -56,6 +56,12 @@ builder.Services.AddHttpClient<PcGamingWiki>(client =>
     client.DefaultRequestHeaders.UserAgent.ParseAdd($"SanctuaryVault/{UploaderOptions.Version} (+https://github.com/Aredi/gamevault-app)");
     client.Timeout = TimeSpan.FromSeconds(20);
 });
+builder.Services.AddHttpClient<ProtonDb>(client =>
+{
+    client.BaseAddress = new Uri("https://www.protondb.com/");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd($"SanctuaryVault/{UploaderOptions.Version} (+https://github.com/Aredi/gamevault-app)");
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
 builder.Services.AddHttpClient<GameLogos>(client =>
 {
     client.DefaultRequestHeaders.UserAgent.ParseAdd($"SanctuaryVault/{UploaderOptions.Version} (+https://github.com/Aredi/gamevault-app)");
@@ -94,6 +100,7 @@ app.MapUploadEndpoints();
 app.MapChatEndpoints();
 app.MapChallengeEndpoints();
 app.MapSocialEndpoints();
+app.MapPcGameHelpEndpoints();
 app.MapResumeEndpoints();
 app.Logger.LogInformation("GameVault Uploader {Version}: files in {Files}, profiles in {Profiles}, users checked by {Server}", UploaderOptions.Version, options.FilesDirectory, options.ProfilesDirectory, options.GameVaultUrl);
 _ = app.Services.GetRequiredService<ProfileStore>();// says at once whether profiles are kept

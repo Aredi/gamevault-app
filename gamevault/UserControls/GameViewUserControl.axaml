@@ -545,6 +545,8 @@
                                 </Border>
                             </StackPanel>
 
+                            <local:PcHelpPanel x:Name="uiPcHelp" />
+
                             <StackPanel Spacing="10" IsVisible="{Binding HasOtherPlayers}">
                                 <TextBlock Classes="sectionTitle" Text="{l:T 'Your friends played it'}" />
                                 <ItemsControl ItemsSource="{Binding UserProgresses}">

@@ -41,11 +41,22 @@ namespace GameVault.Uploader
             [property: JsonPropertyName("text")] string? Text,
             [property: JsonPropertyName("at")] DateTimeOffset At);
 
+        /// <summary>Whether a PC game worked for a player on Linux or a Steam Deck: one per player and game, the last one kept.</summary>
+        public sealed record LinuxReport(
+            [property: JsonPropertyName("gameId")] int GameId,
+            [property: JsonPropertyName("userId")] int UserId,
+            [property: JsonPropertyName("username")] string Username,
+            [property: JsonPropertyName("worked")] bool Worked,
+            [property: JsonPropertyName("note")] string? Note,
+            [property: JsonPropertyName("device")] string? Device,
+            [property: JsonPropertyName("at")] DateTimeOffset At);
+
         private sealed class Data
         {
             [JsonPropertyName("reactions")] public List<Reaction> Reactions { get; set; } = new();
             [JsonPropertyName("recommendations")] public List<Recommendation> Recommendations { get; set; } = new();
             [JsonPropertyName("reviews")] public List<Review> Reviews { get; set; } = new();
+            [JsonPropertyName("linuxReports")] public List<LinuxReport> LinuxReports { get; set; } = new();
         }
 
         /// <summary>A line of the activity: "pc:2:793:2026-11-20" (kind, its player, its game, its day), as the clients make it.</summary>
@@ -235,6 +246,27 @@ namespace GameVault.Uploader
                     return false;
                 Save(all);
                 return true;
+            }
+        }
+        #endregion
+
+        #region Linux reports
+        public List<LinuxReport> LinuxReportsOf(int gameId)
+        {
+            lock (gate)
+                return Loaded().LinuxReports.Where(r => r.GameId == gameId).OrderByDescending(r => r.At).ToList();
+        }
+
+        public LinuxReport SetLinuxReport(int gameId, int userId, string username, bool worked, string? note, string? device)
+        {
+            lock (gate)
+            {
+                Data all = Loaded();
+                all.LinuxReports.RemoveAll(r => r.GameId == gameId && r.UserId == userId);
+                var report = new LinuxReport(gameId, userId, username, worked, note, device, Clock());
+                all.LinuxReports.Add(report);
+                Save(all);
+                return report;
             }
         }
         #endregion

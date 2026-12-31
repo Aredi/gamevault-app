@@ -184,6 +184,10 @@ namespace GameVault.UiTests
         /// <summary>The recommendations to the player (user 1), as the service sends them.</summary>
         public List<Dictionary<string, object?>> SocialRecommendations { get; } = new();
         public ConcurrentDictionary<string, List<Dictionary<string, object?>>> SocialReviews { get; } = new();
+        /// <summary>The service's help of a PC game (GET /pc-games/{id}/help), by game; none: 404 like an older service.</summary>
+        public ConcurrentDictionary<int, object> PcHelp { get; } = new();
+        /// <summary>The Linux reports sent (PUT /pc-games/{id}/linux-report), their bodies.</summary>
+        public ConcurrentQueue<(int Game, string Body)> LinuxReportsSent { get; } = new();
         /// <summary>The file every GameBanana download gives: a mod Eden reads.</summary>
         public byte[] GameBananaZip { get; set; } = Zip(("Cool Mod/romfs/cool.txt", "cool"), ("Cool Mod/exefs/main.npdm", "npdm"));
         public ConcurrentQueue<string> GameBananaDownloads { get; } = new();
@@ -1036,6 +1040,19 @@ namespace GameVault.UiTests
                     response.ContentType = "application/zip";
                     response.ContentLength64 = GameBananaZip.Length;
                     await response.OutputStream.WriteAsync(GameBananaZip);
+                }
+                else if ((match = Regex.Match(path, @"^/pc-games/(\d+)/help$")).Success && request.HttpMethod == "GET")
+                {
+                    if (PcHelp.TryGetValue(int.Parse(match.Groups[1].Value), out object? help))
+                        await Json(response, help);
+                    else
+                        response.StatusCode = 404;
+                }
+                else if ((match = Regex.Match(path, @"^/pc-games/(\d+)/linux-report$")).Success && request.HttpMethod == "PUT")
+                {
+                    string body = await new StreamReader(request.InputStream).ReadToEndAsync();
+                    LinuxReportsSent.Enqueue((int.Parse(match.Groups[1].Value), body));
+                    await Json(response, new { });
                 }
                 else if (path == "/social/reviews" && request.HttpMethod == "GET")
                 {

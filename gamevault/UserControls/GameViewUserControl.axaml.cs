@@ -65,6 +65,7 @@ namespace gamevault.UserControls
             this.DataContext = ViewModel;
             uiCaptures.Game = GameCaptures.PcKey(game.ID);
             uiReviews.Game = SocialService.GameKey(game);
+            uiPcHelp.GameId = game.ID;
             Loaded += UserControl_Loaded;
             Loaded += (_, _) => ObserveInstallState(true);
             InitLayout();

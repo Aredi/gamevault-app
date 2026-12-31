@@ -91,7 +91,8 @@ namespace GameVault.Uploader
         }
 
         /// <summary>One game of the server, null when there is none (the game asked from the GameVault web page).</summary>
-        public async Task<GameSummary?> GetGameAsync(string authorization, int id, CancellationToken cancellationToken)
+        /// <param name="metadataTitle">By its metadata's title when it has one (as PCGamingWiki names it), not its file's.</param>
+        public async Task<GameSummary?> GetGameAsync(string authorization, int id, CancellationToken cancellationToken, bool metadataTitle = false)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"api/games/{id}");
             request.Headers.TryAddWithoutValidation("Authorization", authorization);
@@ -99,7 +100,9 @@ namespace GameVault.Uploader
             if (answer.Status != 200)
                 return null;
             using JsonDocument game = JsonDocument.Parse(answer.Body);
-            return new GameSummary(id, game.RootElement.TryGetProperty("title", out var title) ? title.GetString() ?? "" : "", null, null);
+            string? named = metadataTitle && game.RootElement.TryGetProperty("metadata", out var metadata) && metadata.ValueKind == JsonValueKind.Object
+                && metadata.TryGetProperty("title", out var metaTitle) && metaTitle.ValueKind == JsonValueKind.String ? metaTitle.GetString() : null;
+            return new GameSummary(id, !string.IsNullOrWhiteSpace(named) ? named : game.RootElement.TryGetProperty("title", out var title) ? title.GetString() ?? "" : "", null, null);
         }
 
         /// <summary>The account of this name that waits for its activation (made by a sign up or a first SSO sign-in), as an administrator; null when none.</summary>

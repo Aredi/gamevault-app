@@ -80,6 +80,8 @@ namespace GameVault.Uploader.Tests
                 });
             if (path.EndsWith("/api/games/8"))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = 8, title = "Hades" }) });
+            if (path.EndsWith("/api/games/9"))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = 9, title = "ELDEN RING (W_P)", metadata = new { title = "Elden Ring" } }) });
             if (path.EndsWith("/api/games/6"))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = 6, title = "Prey" }) });
             if (path.EndsWith("/api/games") && request.Headers.Authorization?.Parameter == "admin")
@@ -129,9 +131,43 @@ namespace GameVault.Uploader.Tests
             {
                 "Escape from Duckov" => new { parse = new { wikitext = "{{Network/Multiplayer\n|local play           = false\n|lan play             = true\n|lan play players     = 4\n}}" } },
                 "Prey" => new { parse = new { wikitext = "{{Network/Multiplayer\n|lan play             = false\n|lan play players     = \n}}" } },
+                "Elden Ring" => new
+                {
+                    parse = new
+                    {
+                        title = "Elden Ring",
+                        wikitext = "{{Infobox game\n|steam appid  = 1245620\n|steam appid side = \n}}",
+                        sections = new object[]
+                        {
+                            new { level = "2", number = "3", line = "Essential improvements", anchor = "Essential_improvements" },
+                            new { level = "3", number = "3.1", line = "Skip intro videos", anchor = "Skip_intro_videos" },
+                            new { level = "2", number = "4", line = "Game data", anchor = "Game_data" },
+                            new { level = "3", number = "4.1", line = "Save game data location", anchor = "Save_game_data_location" },
+                            new { level = "2", number = "9", line = "Issues unresolved", anchor = "Issues_unresolved" },
+                            new { level = "3", number = "9.1", line = "Random stutter in <i>open</i> areas", anchor = "Random_stutter_in_open_areas" },
+                            new { level = "2", number = "10", line = "Issues fixed", anchor = "Issues_fixed" },
+                            new { level = "3", number = "10.1", line = "Crash at Bandai Namco logo &amp; white screen", anchor = "Crash_at_Bandai_Namco_logo_&_white_screen" },
+                            new { level = "4", number = "10.1.1", line = "A detail", anchor = "A_detail" },
+                        },
+                    },
+                },
                 _ => new { error = new { code = "missingtitle" } },
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page) });
+        }
+    }
+
+    /// <summary>ProtonDB's summaries: Elden Ring (1245620) is gold, every other game has no report.</summary>
+    internal sealed class FakeProtonDb : HttpMessageHandler
+    {
+        public int Calls;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Calls);
+            return Task.FromResult(request.RequestUri!.AbsolutePath == "/api/v1/reports/summaries/1245620.json"
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { bestReportedTier = "platinum", tier = "gold", total = 2116 }) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
         }
     }
 
@@ -309,6 +345,7 @@ namespace GameVault.Uploader.Tests
         private readonly FakeLogos logoSites = new();
         private readonly FakeZeroTier zeroTier = new();
         private readonly FakeWiki wiki = new();
+        private readonly FakeProtonDb protonDb = new();
         private readonly FakeGameVault gameVault = new();
         private readonly FakeRequestsBot bot = new();
         private readonly FakeRomm romm = new();
@@ -365,6 +402,7 @@ namespace GameVault.Uploader.Tests
                     services.AddHttpClient<GameLogos>().ConfigurePrimaryHttpMessageHandler(() => logoSites);
                     services.AddHttpClient<ZeroTierController>().ConfigurePrimaryHttpMessageHandler(() => zeroTier);
                     services.AddHttpClient<PcGamingWiki>().ConfigurePrimaryHttpMessageHandler(() => wiki);
+                    services.AddHttpClient<ProtonDb>().ConfigurePrimaryHttpMessageHandler(() => protonDb);
                 });
             });
         }
@@ -1779,6 +1817,53 @@ namespace GameVault.Uploader.Tests
             Assert.Equal(HttpStatusCode.NoContent, (await Client("admin").PutAsJsonAsync("/lan-games/6", new { lan = true })).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await Client("admin").PutAsJsonAsync("/lan-games/5", new { lan = false })).StatusCode);
             Assert.Equal("""[{"id":6,"players":null}]""", await Client("user").GetStringAsync("/lan-games"));
+        }
+
+        [Fact]
+        public async Task AGamesPage_GetsItsKnownProblemsFromPcGamingWiki_AndHowItRunsOnLinux()
+        {
+            PcGameHelpEndpoints.Cache.Clear();
+            // By its metadata's title: the issues and the essential improvements, each a link to its place on the page
+            using JsonDocument help = JsonDocument.Parse(await Client("user").GetStringAsync("/pc-games/9/help"));
+            JsonElement root = help.RootElement;
+            Assert.Equal("https://www.pcgamingwiki.com/wiki/Elden_Ring", root.GetProperty("wiki").GetString());
+            Assert.Equal(new[]
+            {
+                "improvement|Skip intro videos|https://www.pcgamingwiki.com/wiki/Elden_Ring#Skip_intro_videos",
+                "unresolved|Random stutter in open areas|https://www.pcgamingwiki.com/wiki/Elden_Ring#Random_stutter_in_open_areas",
+                "fixed|Crash at Bandai Namco logo & white screen|https://www.pcgamingwiki.com/wiki/Elden_Ring#Crash_at_Bandai_Namco_logo_%26_white_screen",
+            }, root.GetProperty("issues").EnumerateArray().Select(i => $"{i.GetProperty("kind").GetString()}|{i.GetProperty("title").GetString()}|{i.GetProperty("url").GetString()}"));
+            Assert.Equal(1245620, root.GetProperty("steamAppId").GetInt32());
+            Assert.Equal("gold", root.GetProperty("protonDb").GetProperty("tier").GetString());
+            Assert.Equal(2116, root.GetProperty("protonDb").GetProperty("total").GetInt32());
+            Assert.Equal(0, root.GetProperty("linux").GetProperty("worked").GetInt32());
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("linux").GetProperty("mine").ValueKind);
+
+            // A player says it worked on a Steam Deck; asked twice, the last answer is kept
+            Assert.Equal(HttpStatusCode.OK, (await Client("user").PutAsJsonAsync("/pc-games/9/linux-report", new { worked = false, device = "Steam Deck" })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Client("user").PutAsJsonAsync("/pc-games/9/linux-report", new { worked = true, note = " Parfait avec Proton 9 ", device = "Steam Deck" })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Client("user").PutAsJsonAsync("/pc-games/9/linux-report", new { worked = true, note = new string('a', 301) })).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Client(null).PutAsJsonAsync("/pc-games/9/linux-report", new { worked = true })).StatusCode);
+
+            using JsonDocument mine = JsonDocument.Parse(await Client("user").GetStringAsync("/pc-games/9/help"));
+            Assert.Equal("Parfait avec Proton 9", mine.RootElement.GetProperty("linux").GetProperty("mine").GetProperty("note").GetString());
+            Assert.Empty(mine.RootElement.GetProperty("linux").GetProperty("reports").EnumerateArray());
+            using JsonDocument other = JsonDocument.Parse(await Client("admin").GetStringAsync("/pc-games/9/help"));
+            JsonElement linux = other.RootElement.GetProperty("linux");
+            Assert.Equal(1, linux.GetProperty("worked").GetInt32());
+            Assert.Equal(0, linux.GetProperty("failed").GetInt32());
+            JsonElement report = Assert.Single(linux.GetProperty("reports").EnumerateArray());
+            Assert.Equal("player", report.GetProperty("username").GetString());
+            Assert.Equal("Steam Deck", report.GetProperty("device").GetString());
+            // The wiki and ProtonDB asked once for the three pages
+            Assert.Single(wiki.Asked, "Elden Ring");
+            Assert.Equal(1, protonDb.Calls);
+
+            // A game the wiki knows without problems, nor a Steam number
+            using JsonDocument prey = JsonDocument.Parse(await Client("user").GetStringAsync("/pc-games/6/help"));
+            Assert.Empty(prey.RootElement.GetProperty("issues").EnumerateArray());
+            Assert.Equal(JsonValueKind.Null, prey.RootElement.GetProperty("protonDb").ValueKind);
+            Assert.Equal(HttpStatusCode.NotFound, (await Client("user").GetAsync("/pc-games/404/help")).StatusCode);
         }
     }
 }
