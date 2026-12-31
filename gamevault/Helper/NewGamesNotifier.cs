@@ -21,7 +21,11 @@ namespace gamevault.Helper
 
         public static void Start()
         {
-            timer ??= new Timer(async _ => await CheckAsync(), null, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(15));
+            timer ??= new Timer(async _ =>
+            {
+                await CheckAsync();
+                UserControls.YearRecapPopup.TellOnce(DateTime.Now);
+            }, null, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(15));
         }
 
         public static async Task CheckAsync()

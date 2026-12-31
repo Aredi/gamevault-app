@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -86,6 +87,39 @@ namespace GameVault.Uploader
             catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
             {
                 logger.LogWarning(ex, "The games played by the player {User} could not be read", userId);
+                return null;
+            }
+        }
+
+        /// <summary>Every player's time on every game of the library (the year's recap); null when the server did not say.</summary>
+        public async Task<List<YearRecap.PcProgress>?> ProgressesAsync(string authorization, CancellationToken cancellationToken)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "api/progresses?limit=-1");
+            request.Headers.TryAddWithoutValidation("Authorization", authorization);
+            Forwarded answer = await SendAsync(request, cancellationToken);
+            if (answer.Status != 200)
+                return null;
+            try
+            {
+                using JsonDocument json = JsonDocument.Parse(answer.Body);
+                static DateTime? Date(JsonElement e, string name) => e.TryGetProperty(name, out var d) && d.ValueKind == JsonValueKind.String && DateTime.TryParse(d.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime at) ? at : null;
+                return json.RootElement.GetProperty("data").EnumerateArray()
+                    .Where(p => (!p.TryGetProperty("deleted_at", out var deleted) || deleted.ValueKind == JsonValueKind.Null)
+                        && p.TryGetProperty("user", out var u) && u.ValueKind == JsonValueKind.Object
+                        && p.TryGetProperty("game", out var g) && g.ValueKind == JsonValueKind.Object)
+                    .Select(p => new YearRecap.PcProgress(
+                        p.GetProperty("user").GetProperty("id").GetInt32(),
+                        p.GetProperty("user").TryGetProperty("username", out var name) ? name.GetString() ?? "" : "",
+                        p.GetProperty("game").GetProperty("id").GetInt32(),
+                        p.GetProperty("game").TryGetProperty("title", out var title) ? title.GetString() ?? "" : "",
+                        p.TryGetProperty("minutes_played", out var minutes) && minutes.ValueKind == JsonValueKind.Number ? minutes.GetInt32() : 0,
+                        Date(p, "created_at"),
+                        Date(p, "last_played_at")))
+                    .ToList();
+            }
+            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+            {
+                logger.LogWarning(ex, "The play times could not be read");
                 return null;
             }
         }

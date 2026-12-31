@@ -68,6 +68,20 @@ namespace GameVault.Uploader.Tests
             // The player 2 played the game 5 before; the game 6 was only opened
             if (path.EndsWith("/api/progresses") && Interlocked.Increment(ref ProgressCalls) is var _ && ProgressesDown)
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            // Everybody's (the year's recap): the player 2 and Peach (3) this year, a deleted one
+            if (path.EndsWith("/api/progresses") && !request.RequestUri.Query.Contains("filter", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new
+                    {
+                        data = new object[]
+                        {
+                            new { minutes_played = 90, created_at = $"{DateTime.UtcNow.Year}-01-05T10:00:00.000Z", last_played_at = $"{DateTime.UtcNow.Year}-01-06T10:00:00.000Z", deleted_at = (string?)null, user = new { id = 2, username = "player" }, game = new { id = 5, title = "Escape from Duckov" } },
+                            new { minutes_played = 300, created_at = $"{DateTime.UtcNow.Year}-02-05T10:00:00.000Z", last_played_at = $"{DateTime.UtcNow.Year}-02-06T10:00:00.000Z", deleted_at = (string?)null, user = new { id = 3, username = "Peach" }, game = new { id = 6, title = "Prey" } },
+                            new { minutes_played = 999, created_at = $"{DateTime.UtcNow.Year}-02-05T10:00:00.000Z", last_played_at = $"{DateTime.UtcNow.Year}-02-06T10:00:00.000Z", deleted_at = "2026-03-01T00:00:00.000Z", user = new { id = 2, username = "player" }, game = new { id = 7, title = "Old" } },
+                        },
+                    }),
+                });
             if (path.EndsWith("/api/progresses"))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
@@ -1864,6 +1878,21 @@ namespace GameVault.Uploader.Tests
             Assert.Empty(prey.RootElement.GetProperty("issues").EnumerateArray());
             Assert.Equal(JsonValueKind.Null, prey.RootElement.GetProperty("protonDb").ValueKind);
             Assert.Equal(HttpStatusCode.NotFound, (await Client("user").GetAsync("/pc-games/404/help")).StatusCode);
+        }
+
+        [Fact]
+        public async Task TheYearsRecap_CountsThePlayersTime_AndRanksThem()
+        {
+            int year = DateTime.UtcNow.Year;
+            using JsonDocument recap = JsonDocument.Parse(await Client("user").GetStringAsync($"/recap/{year}"));
+            JsonElement root = recap.RootElement;
+            Assert.Equal(90, root.GetProperty("minutes").GetInt32());
+            Assert.Equal("Escape from Duckov", root.GetProperty("top")[0].GetProperty("name").GetString());
+            Assert.Equal(2, root.GetProperty("rank").GetInt32());
+            Assert.Equal(2, root.GetProperty("players").GetInt32());
+            Assert.Equal("Peach", root.GetProperty("leaders")[0].GetProperty("username").GetString());
+            Assert.Equal(HttpStatusCode.NotFound, (await Client("user").GetAsync($"/recap/{year + 1}")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Client(null).GetAsync($"/recap/{year}")).StatusCode);
         }
     }
 }

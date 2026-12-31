@@ -186,6 +186,8 @@ namespace GameVault.UiTests
         public ConcurrentDictionary<string, List<Dictionary<string, object?>>> SocialReviews { get; } = new();
         /// <summary>The service's help of a PC game (GET /pc-games/{id}/help), by game; none: 404 like an older service.</summary>
         public ConcurrentDictionary<int, object> PcHelp { get; } = new();
+        /// <summary>The year's recap the service answers (GET /recap/{year}); none: 404 like an older service.</summary>
+        public object? Recap { get; set; }
         /// <summary>The Linux reports sent (PUT /pc-games/{id}/linux-report), their bodies.</summary>
         public ConcurrentQueue<(int Game, string Body)> LinuxReportsSent { get; } = new();
         /// <summary>The file every GameBanana download gives: a mod Eden reads.</summary>
@@ -1040,6 +1042,13 @@ namespace GameVault.UiTests
                     response.ContentType = "application/zip";
                     response.ContentLength64 = GameBananaZip.Length;
                     await response.OutputStream.WriteAsync(GameBananaZip);
+                }
+                else if (Regex.IsMatch(path, @"^/recap/\d{4}$") && request.HttpMethod == "GET")
+                {
+                    if (Recap != null)
+                        await Json(response, Recap);
+                    else
+                        response.StatusCode = 404;
                 }
                 else if ((match = Regex.Match(path, @"^/pc-games/(\d+)/help$")).Success && request.HttpMethod == "GET")
                 {

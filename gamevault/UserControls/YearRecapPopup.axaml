@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="clr-namespace:gamevault.Localization"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:gamevault.UserControls"
+             x:Class="gamevault.UserControls.YearRecapPopup"
+             Width="720" Focusable="True">
+    <!-- "Your 2026 on the Sanctuary": the card is what the saved image shows -->
+    <Border Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1" CornerRadius="18">
+        <StackPanel Margin="22,18,22,20" Spacing="14">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="uiStatus" Classes="muted" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <Button Grid.Column="1" Classes="round small" Click="Close_Click" ToolTip.Tip="{l:T 'Close'}">
+                    <Path Data="m11.25 4.75l-6.5 6.5m0-6.5l6.5 6.5" Stroke="{DynamicResource Brush.Foreground}" StrokeThickness="1.8" Fill="Transparent" Width="11" Height="11" Stretch="Uniform" />
+                </Button>
+            </Grid>
+            <Border x:Name="uiCard" CornerRadius="16" Padding="28,24" ClipToBounds="True" IsVisible="False">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Color="#2A1B4A" Offset="0" />
+                        <GradientStop Color="#0F1A2E" Offset="0.6" />
+                        <GradientStop Color="#0B2B2A" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <StackPanel Spacing="18">
+                    <StackPanel Spacing="2">
+                        <TextBlock x:Name="uiHeading" FontSize="30" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
+                        <TextBlock x:Name="uiPlayer" FontSize="14" Foreground="#B9C2D6" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock x:Name="uiTime" FontSize="56" FontWeight="Black" Foreground="#F2C46D" VerticalAlignment="Bottom" />
+                        <TextBlock x:Name="uiTimeSplit" FontSize="14" Foreground="#B9C2D6" VerticalAlignment="Bottom" Margin="0,0,0,12" TextWrapping="Wrap" MaxWidth="360" />
+                    </StackPanel>
+                    <ItemsControl x:Name="uiTop">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="7" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:RecapGameRow">
+                                <Grid ColumnDefinitions="26,*,Auto">
+                                    <TextBlock Text="{Binding Place}" FontSize="15" FontWeight="Bold" Foreground="#F2C46D" />
+                                    <StackPanel Grid.Column="1" Spacing="3" Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
+                                        <Border Height="5" CornerRadius="3" Background="#F2C46D" HorizontalAlignment="Left" Width="{Binding BarWidth}" Opacity="0.85" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Text="{Binding Time}" FontSize="14" Foreground="#B9C2D6" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <UniformGrid x:Name="uiFacts" Columns="3" />
+                    <Border x:Name="uiRankBox" CornerRadius="12" Background="#22FFFFFF" Padding="14,10">
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="uiRank" FontSize="16" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" />
+                            <TextBlock x:Name="uiLeaders" FontSize="13" Foreground="#B9C2D6" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="SanctuaryVault" FontSize="12" Foreground="#7F8AA3" HorizontalAlignment="Right" />
+                </StackPanel>
+            </Border>
+            <StackPanel x:Name="uiActions" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" IsVisible="False">
+                <Button x:Name="uiSave" Classes="action" Click="Save_Click" Content="{l:T 'Save the image'}" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

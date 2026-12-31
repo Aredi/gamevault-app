@@ -173,6 +173,17 @@ namespace GameVault.Uploader
                 .OrderByDescending(week => week.Id, StringComparer.Ordinal).ToList();
         }
 
+        /// <summary>Every week kept, this one too, the oldest first: the year's recap reads the time played in them.</summary>
+        public List<Week> AllWeeks()
+        {
+            lock (gate)
+            {
+                // This week is still written to by the minutes coming in: a copy is read
+                Week now = JsonSerializer.Deserialize<Week>(JsonSerializer.Serialize(Current()))!;
+                return PastWeeks().Append(now).OrderBy(week => week.Id, StringComparer.Ordinal).ToList();
+            }
+        }
+
         private Entry EntryOf(Week week, int userId, string username)
         {
             if (!week.Players.TryGetValue(userId, out Entry? entry))

@@ -238,6 +238,9 @@
                                 <Button Classes="round small" x:Name="uiBtnReloadUser" ToolTip.Tip="{l:T 'Reload current user (F5)'}">
                                     <Path Data="{StaticResource IconReload}" Width="14" Height="14" />
                                 </Button>
+                                <Button x:Name="uiYearRecap" Classes="ghost small" Click="YearRecap_Click" IsVisible="{Binding ShowCustomize}" Background="{DynamicResource Brush.Surface}">
+                                    <TextBlock x:Name="uiYearRecapText" VerticalAlignment="Center" />
+                                </Button>
                                 <Button x:Name="uiCustomize" Classes="action small" Click="Customize_Click" IsVisible="{Binding ShowCustomize}"
                                         Background="{Binding AccentColor, Converter={StaticResource accentBrushConv}}">
                                     <StackPanel Orientation="Horizontal" Spacing="7">

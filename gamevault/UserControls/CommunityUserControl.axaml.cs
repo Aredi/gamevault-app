@@ -32,6 +32,7 @@ namespace gamevault.UserControls
         public CommunityUserControl()
         {
             InitializeComponent();
+            uiYearRecapText.Text = Loc.F("Your year {0}", YearRecapPopup.YearShown(DateTime.Now));
             ViewModel = new CommunityViewModel();
             this.DataContext = ViewModel;
             Loaded += UserControl_Loaded;
@@ -434,6 +435,9 @@ namespace gamevault.UserControls
                 ViewModel.AccentColor = profile.Accent != null ? Color.Parse(profile.Accent) : null;
             ViewModel.AddChoices = draft != null ? ProfileModuleFactory.Choices(draft) : new();
         }
+
+        private void YearRecap_Click(object? sender, RoutedEventArgs e) =>
+            MainWindowViewModel.Instance.OpenPopup(new YearRecapPopup(YearRecapPopup.YearShown(DateTime.Now)));
 
         private void Customize_Click(object? sender, RoutedEventArgs e)
         {

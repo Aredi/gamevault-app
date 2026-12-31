@@ -91,6 +91,8 @@ namespace gamevault.Models
         //"0": games go to the last game folder without asking where
         AskInstallLocation,
         LastSeenGameId,
+        //The last year whose recap the player was told about
+        RecapToldYear,
         LastSeenRetroGameId,
         //The games whose hypervisor notice is no longer shown, with commas
         HypervisorNoticesSeen,

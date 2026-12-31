@@ -101,6 +101,7 @@ app.MapChatEndpoints();
 app.MapChallengeEndpoints();
 app.MapSocialEndpoints();
 app.MapPcGameHelpEndpoints();
+app.MapYearRecapEndpoints();
 app.MapResumeEndpoints();
 app.Logger.LogInformation("GameVault Uploader {Version}: files in {Files}, profiles in {Profiles}, users checked by {Server}", UploaderOptions.Version, options.FilesDirectory, options.ProfilesDirectory, options.GameVaultUrl);
 _ = app.Services.GetRequiredService<ProfileStore>();// says at once whether profiles are kept
