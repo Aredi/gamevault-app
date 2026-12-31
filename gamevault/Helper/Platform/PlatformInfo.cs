@@ -202,6 +202,18 @@ namespace gamevault.Helper.Platform
             return PlatformInfo.IsWindows ? null : PlatformInfo.FindInPath("7zz", "7z", "7za");
         }
 
+        /// <summary>HatchZip (extraction that empties the archive as it goes): bundled, else installed on the system. Tests put their own.</summary>
+        internal static Func<string?> HatchZip = () =>
+        {
+            string bundled = Path.Combine(PlatformInfo.AppDirectory, "Lib", "hatchzip", PlatformInfo.IsWindows ? "hatchzip.exe" : "hatchzip");
+            if (File.Exists(bundled))
+            {
+                PlatformInfo.MakeExecutable(bundled);
+                return bundled;
+            }
+            return PlatformInfo.FindInPath("hatchzip");
+        };
+
         /// <summary>
         /// Ludusavi (cloud saves): bundled binary, then PATH, then the Flatpak.
         /// Returns the program and the arguments that must precede Ludusavi's own arguments.

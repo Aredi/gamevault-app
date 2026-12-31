@@ -21,7 +21,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
+using HatchZip = GameVault.Core.Downloads.HatchZip;
 
 namespace gamevault.UserControls
 {
@@ -72,10 +74,17 @@ namespace gamevault.UserControls
                 if (File.Exists(Path.Combine(m_DownloadPath, "Extract", "gamevault-metadata")) && Preferences.Get(AppConfigKey.ExtractionFinished, Path.Combine(m_DownloadPath, "Extract", "gamevault-metadata")) == "1")
                 {
                     ViewModel.State = "Extracted";
-                    uiBtnExtract.IsEnabled = true;
+                    uiBtnExtract.IsEnabled = ArchiveStillThere();
                     uiBtnInstall.IsEnabled = true;
                     uiBtnExtract.Text = Loc.T("Re-Extract");
                     ViewModel.InstallationStepperProgress = 1;
+                }
+                else if (InPlaceExtractionStopped())
+                {
+                    ViewModel.State = "Extraction paused";
+                    uiBtnExtract.IsEnabled = true;
+                    uiBtnExtract.Text = Loc.T("Continue extraction");
+                    ViewModel.InstallationStepperProgress = 0;
                 }
                 else
                 {
@@ -177,7 +186,7 @@ namespace gamevault.UserControls
         /// </summary>
         internal bool RepairFromArchive(string installationDirectory, IReadOnlySet<string> repair, bool play)
         {
-            if (IsBusy() || DownloadQueue.IsWaiting(this) || !HasDownloadedFiles()
+            if (IsBusy() || DownloadQueue.IsWaiting(this) || !HasDownloadedFiles() || !ArchiveStillThere()
                 || !string.Equals(Path.GetFullPath(ViewModel.InstallPath ?? ""), Path.GetFullPath(installationDirectory), StringComparison.OrdinalIgnoreCase))
                 return false;
             (IsUpdate, RepairOnly, PlayWhenInstalled) = (true, repair, play);
@@ -616,7 +625,8 @@ namespace gamevault.UserControls
                     uiBtnExtract.IsEnabled = false;
                     await Task.Delay(3000);
                     await Extract();
-                    uiBtnExtract.IsEnabled = true;
+                    // Emptied by an extraction in place: nothing to extract again
+                    uiBtnExtract.IsEnabled = ArchiveStillThere();
                 });
             }
         }
@@ -629,6 +639,8 @@ namespace gamevault.UserControls
         {
             extractionCancelled = true;
             sevenZipHelper.Cancel();
+            try { inPlaceCancel?.Cancel(); }
+            catch (ObjectDisposedException) { }// it just finished
         }
 
         /// <summary>A speed near zero once gave seconds no TimeSpan holds: the download failed on it.</summary>
@@ -891,12 +903,53 @@ namespace gamevault.UserControls
             startTime = DateTime.Now;
             int result;
             string extractionError = "";
-            bool useTar = !OperatingSystem.IsWindows() && IsTarArchive(files[0].Name) && PlatformInfo.FindInPath("tar") != null;
-            bool isEncrypted = !useTar && await sevenZipHelper.IsArchiveEncrypted(Path.Combine(m_DownloadPath, files[0].Name));
-            // Told now rather than when the disk is full, after a long extraction which is thrown away
+            string archive = Path.Combine(m_DownloadPath, files[0].Name);
             string extractDirectory = Path.Combine(m_DownloadPath, "Extract");
+            string? hatchZip = ToolLocator.HatchZip();
+            // Partly emptied already by an extraction in place that stopped: only HatchZip finishes it
+            bool resumeInPlace = HatchZip.IsStarted(archive);
+            if (resumeInPlace && hatchZip == null)
+            {
+                ViewModel.State = "HatchZip, which continues this extraction, is missing: download the game again";
+                Log.Info($"{ViewModel.Game?.Title}: {ViewModel.State}");
+                ViewModel.ExtractionUIVisibility = false;
+                return;
+            }
+            bool useTar = !resumeInPlace && !OperatingSystem.IsWindows() && IsTarArchive(files[0].Name) && PlatformInfo.FindInPath("tar") != null;
+            bool isEncrypted = !useTar && !resumeInPlace && await sevenZipHelper.IsArchiveEncrypted(archive);
+            // Told now rather than when the disk is full, after a long extraction which is thrown away
             long needed = sevenZipHelper.ExtractedSize - (Directory.Exists(extractDirectory) ? StorageCleanup.DirectorySize(extractDirectory) : 0);
-            if (FreeSpace(m_DownloadPath) is long free && free < needed)
+            long? freeSpace = FreeSpace(m_DownloadPath);
+            bool sevenZipFits = !(freeSpace is long room && room < needed);
+            // What a tar holds is known once it is read: its archive at least
+            bool mayBeShort = !sevenZipFits || (useTar && freeSpace is long tarRoom && tarRoom < files[0].Length);
+            bool extractedInPlace = false;
+            string? inPlacePassword = null;
+            if (hatchZip != null && (resumeInPlace || (HatchZip.CanExtract(files[0].Name) && (SettingsViewModel.Instance.ExtractInPlace || mayBeShort))))
+            {
+                InPlacePlan plan = await PlanInPlaceAsync(hatchZip, archive, extractDirectory, resumeInPlace, sevenZipFits);
+                inPlacePassword = plan.Password;
+                switch (plan.Choice)
+                {
+                    case InPlaceChoice.Use:
+                        if (!await ExtractInPlaceAsync(hatchZip, archive, extractDirectory, plan.Password, resumeInPlace, files))
+                            return;
+                        extractedInPlace = true;
+                        break;
+                    case InPlaceChoice.WrongPassword:
+                        ViewModel.State = "Error: Wrong password";
+                        ViewModel.ExtractionUIVisibility = false;
+                        return;
+                    case InPlaceChoice.Damaged:
+                        if (DownloadAgainAfterDamage(files, plan.Reason ?? ""))
+                            return;
+                        break;// 7-Zip tells what it finds
+                    case InPlaceChoice.NoSpace:
+                        (needed, freeSpace, sevenZipFits) = (plan.Needed, plan.Free, false);
+                        break;
+                }
+            }
+            if (!extractedInPlace && !sevenZipFits && freeSpace is long free)
             {
                 ViewModel.State = Loc.F("Not enough space to extract: {0} needed, {1} free. Free some space, then extract again.", gamevault.Converter.GameSizeConverter.Text(needed), gamevault.Converter.GameSizeConverter.Text(free));
                 Log.Info($"{ViewModel.Game?.Title}: {ViewModel.State}");
@@ -905,7 +958,11 @@ namespace gamevault.UserControls
                     ToastMessageHelper.CreateToastMessage(Loc.T("Extraction Failed"), ViewModel.Game.Title, Path.Combine(LoginManager.Instance.GetUserProfile().ImageCacheDir, "gbox", $"{ViewModel.Game?.ID}.{ViewModel.Game?.Metadata?.Cover?.ID}"));
                 return;
             }
-            if (useTar)
+            if (extractedInPlace)
+            {
+                result = 0;
+            }
+            else if (useTar)
             {
                 ViewModel.ExtractionInfo = Loc.T("Extracting archive...");
                 (result, extractionError) = await ExtractTar(Path.Combine(m_DownloadPath, files[0].Name), Path.Combine(m_DownloadPath, "Extract"));
@@ -916,7 +973,11 @@ namespace gamevault.UserControls
                 // The game's own password (its page), then the one of the settings; asked only when none opens it
                 const int WrongPassword = 69;
                 result = WrongPassword;
-                foreach (string known in await KnownPasswordsAsync())
+                // The one HatchZip found first (the archive was too big for it to empty): not asked twice
+                List<string> passwords = await KnownPasswordsAsync();
+                if (inPlacePassword != null)
+                    passwords.Insert(0, inPlacePassword);
+                foreach (string known in passwords.Distinct())
                 {
                     result = await sevenZipHelper.ExtractArchive(Path.Combine(m_DownloadPath, files[0].Name), Path.Combine(m_DownloadPath, "Extract"), known);
                     if (result != WrongPassword)
@@ -947,6 +1008,8 @@ namespace gamevault.UserControls
                 Preferences.Set(AppConfigKey.ExtractionFinished, "1", Path.Combine(m_DownloadPath, "Extract", "gamevault-metadata"));
                 ViewModel.State = "Extracted";
                 uiBtnExtract.Text = Loc.T("Re-Extract");
+                // Emptied by the extraction: nothing to extract again
+                uiBtnExtract.IsEnabled = ArchiveStillThere();
 
                 ViewModel.InstallationStepperProgress = 1;
                 ViewModel.ExtractionUIVisibility = false;
@@ -996,21 +1059,9 @@ namespace gamevault.UserControls
                 {
                     ViewModel.State = "Error: Wrong password";
                 }
-                else if (!downloadedAgainAfterDamage && GameVault.Core.Downloads.ArchiveErrors.IsDamaged(useTar ? extractionError : sevenZipHelper.LastError))
+                else if (GameVault.Core.Downloads.ArchiveErrors.IsDamaged(useTar ? extractionError : sevenZipHelper.LastError)
+                    && DownloadAgainAfterDamage(files, useTar ? extractionError : sevenZipHelper.LastError))
                 {
-                    // Damaged on the way or on the disk: one new download, then extraction, installation... as before
-                    downloadedAgainAfterDamage = true;
-                    Log.Info($"The archive of {ViewModel.Game?.Title} is damaged, downloading it again: {(useTar ? extractionError : sevenZipHelper.LastError).Trim()}");
-                    ViewModel.ExtractionUIVisibility = false;
-                    MainWindowViewModel.Instance.AppBarText = Loc.F("The archive of '{0}' is damaged, it is downloaded again", ViewModel.Game?.Title);
-                    try
-                    {
-                        foreach (FileInfo damaged in files)
-                            damaged.Delete();
-                        File.Delete(Path.Combine(m_DownloadPath, "gamevault-metadata"));
-                    }
-                    catch (Exception ex) { Log.Ignored(ex); }
-                    DownloadQueue.Enqueue(this, atFront: true);
                     return;
                 }
                 else
@@ -1026,6 +1077,175 @@ namespace gamevault.UserControls
                 ViewModel.ExtractionUIVisibility = false;
             }
         }
+        /// <summary>Damaged on the way or on the disk: one new download, then extraction, installation... as before.</summary>
+        private bool DownloadAgainAfterDamage(FileInfo[] files, string reason)
+        {
+            if (downloadedAgainAfterDamage)
+                return false;
+            downloadedAgainAfterDamage = true;
+            Log.Info($"The archive of {ViewModel.Game?.Title} is damaged, downloading it again: {reason.Trim()}");
+            ViewModel.ExtractionUIVisibility = false;
+            MainWindowViewModel.Instance.AppBarText = Loc.F("The archive of '{0}' is damaged, it is downloaded again", ViewModel.Game?.Title);
+            try
+            {
+                foreach (FileInfo damaged in files)
+                {
+                    damaged.Delete();
+                    HatchZip.ForgetProgress(damaged.FullName);
+                }
+                File.Delete(Path.Combine(m_DownloadPath, "gamevault-metadata"));
+                if (Directory.Exists(Path.Combine(m_DownloadPath, "Extract")))
+                    Directory.Delete(Path.Combine(m_DownloadPath, "Extract"), true);
+            }
+            catch (Exception ex) { Log.Ignored(ex); }
+            DownloadQueue.Enqueue(this, atFront: true);
+            return true;
+        }
+
+        /// <summary>The downloaded archive is still in the download folder (an extraction in place empties it).</summary>
+        private bool ArchiveStillThere() => Directory.Exists(m_DownloadPath)
+            && new DirectoryInfo(m_DownloadPath).GetFiles().Any(f => ViewModel.SupportedArchives.Contains(f.Extension.ToLower()));
+
+        /// <summary>An extraction in place stopped halfway: its archive is partly emptied, only it can finish.</summary>
+        private bool InPlaceExtractionStopped() => Directory.Exists(m_DownloadPath) && Directory.GetFiles(m_DownloadPath, "*.hatchzip").Length > 0;
+
+        private enum InPlaceChoice { Use, SevenZip, WrongPassword, Damaged, NoSpace }
+        private sealed record InPlacePlan(InPlaceChoice Choice, string? Password, long Needed = 0, long Free = 0, string? Reason = null);
+
+        /// <summary>
+        /// Whether the archive is emptied as it is extracted (HatchZip): when it fits that way and 7-Zip would not, or
+        /// always if the settings say so. The password is found first (HatchZip needs it to read a locked archive).
+        /// </summary>
+        private async Task<InPlacePlan> PlanInPlaceAsync(string hatchZip, string archive, string output, bool resuming, bool sevenZipFits)
+        {
+            HatchZip.Check check;
+            string? password = null;
+            try
+            {
+                check = await HatchZip.CheckAsync(hatchZip, archive, output, null);
+                if (check.ExitCode == HatchZip.WrongPassword)
+                {
+                    foreach (string known in await KnownPasswordsAsync())
+                    {
+                        check = await HatchZip.CheckAsync(hatchZip, archive, output, known);
+                        if (check.ExitCode != HatchZip.WrongPassword)
+                        {
+                            password = known;
+                            break;
+                        }
+                    }
+                    if (check.ExitCode == HatchZip.WrongPassword
+                        && await App.Instance.MainWindow.ShowInputAsync("Extraction", Loc.T("This archive requires a password to extract")) is { Length: > 0 } asked)
+                    {
+                        check = await HatchZip.CheckAsync(hatchZip, archive, output, asked);
+                        password = asked;
+                    }
+                    if (check.ExitCode == HatchZip.WrongPassword)
+                        return new InPlacePlan(InPlaceChoice.WrongPassword, null);
+                }
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+            {
+                Log.Info($"HatchZip could not read the archive of {ViewModel.Game?.Title}: {ex.Message}");
+                // Started: it says what is wrong when it continues
+                return new InPlacePlan(resuming ? InPlaceChoice.Use : InPlaceChoice.SevenZip, null);
+            }
+            if (resuming)
+                return new InPlacePlan(InPlaceChoice.Use, password);
+            if (check.ExitCode == HatchZip.Damaged)
+                return new InPlacePlan(InPlaceChoice.Damaged, password, Reason: check.Error);
+            if (check.Plan is not HatchZip.SpacePlan plan)
+            {
+                Log.Info($"HatchZip can not empty the archive of {ViewModel.Game?.Title} ({check.ExitCode}): {check.Error}");
+                return new InPlacePlan(InPlaceChoice.SevenZip, password);
+            }
+            if (plan.FitsInPlace)
+                return new InPlacePlan(InPlaceChoice.Use, password);
+            if (plan.InPlaceRefusal != null || sevenZipFits)
+            {
+                if (plan.InPlaceRefusal != null)
+                    Log.Info($"The archive of {ViewModel.Game?.Title} can not be emptied as it is extracted: {plan.InPlaceRefusal}");
+                return new InPlacePlan(InPlaceChoice.SevenZip, password);
+            }
+            return new InPlacePlan(InPlaceChoice.NoSpace, password, (plan.InPlaceNeededBytes ?? plan.NeededBytes) + plan.ReservedBytes, plan.AvailableBytes);
+        }
+
+        private CancellationTokenSource? inPlaceCancel;
+
+        /// <summary>
+        /// HatchZip extracts the archive while it empties it. Stopped (cancelled, the client closed, the PC turned off),
+        /// what is done stays done and Extract continues from there. False: it did not finish, the state says why.
+        /// </summary>
+        private async Task<bool> ExtractInPlaceAsync(string hatchZip, string archive, string extractDirectory, string? password, bool resuming, FileInfo[] files)
+        {
+            // Cancel pressed while the archive was read
+            if (extractionCancelled)
+            {
+                extractionCancelled = false;
+                ViewModel.State = resuming ? "Extraction paused" : "Extraction cancelled";
+                ViewModel.ExtractionUIVisibility = false;
+                return false;
+            }
+            // A new extraction: what an older one left is replaced anyway (--replace moves what can not be deleted)
+            if (!resuming && Directory.Exists(extractDirectory))
+            {
+                try { Directory.Delete(extractDirectory, true); }
+                catch (Exception ex) { Log.Ignored(ex); }
+            }
+            ViewModel.ExtractionInfo = Loc.T(resuming ? "Continuing the extraction..." : "Extracting archive...");
+            Log.Info($"{ViewModel.Game?.Title}: {(resuming ? "the extraction in place continues" : "extracted in place, the archive is emptied as it goes")}");
+            HatchZip.Result outcome;
+            using (var cancel = new CancellationTokenSource())
+            {
+                inPlaceCancel = cancel;
+                try
+                {
+                    outcome = await HatchZip.ExtractAsync(hatchZip, archive, extractDirectory, password, InPlaceProgress,
+                        ProcessShepherd.Instance.AddProcess, ProcessShepherd.Instance.RemoveProcess, cancel.Token);
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+                {
+                    outcome = new HatchZip.Result(HatchZip.Failed, null, ex.Message, HatchZip.IsStarted(archive), false, null, null, "");
+                }
+                finally { inPlaceCancel = null; }
+            }
+            extractionCancelled = false;
+            if (outcome.Succeeded)
+            {
+                ViewModel.GameExtractionProgress = 100;
+                return true;
+            }
+            bool saved = outcome.ProgressSaved || HatchZip.IsStarted(archive);
+            Log.Info($"The extraction in place of {ViewModel.Game?.Title} stopped ({outcome.ExitCode} {outcome.Kind}{(outcome.Cancelled ? ", cancelled" : "")}, "
+                + $"{(saved ? "what is done is kept" : "nothing done")}): {outcome.Message} {outcome.Errors.Trim()}");
+            if (outcome.ExitCode == HatchZip.Damaged && !outcome.Cancelled && DownloadAgainAfterDamage(files, outcome.Message ?? outcome.Errors))
+                return false;
+            if (!saved && Directory.Exists(extractDirectory))
+            {
+                try { Directory.Delete(extractDirectory, true); }
+                catch (Exception ex) { Log.Ignored(ex); }
+            }
+            ViewModel.State = outcome.Cancelled ? (saved ? "Extraction paused" : "Extraction cancelled")
+                : outcome.ExitCode == HatchZip.NoSpace
+                    ? Loc.F("Not enough space to extract: {0} needed, {1} free. Free some space, then extract again.",
+                        gamevault.Converter.GameSizeConverter.Text((outcome.NeededBytes ?? 0) + HatchZip.Reserve), gamevault.Converter.GameSizeConverter.Text(outcome.AvailableBytes ?? 0))
+                : outcome.ExitCode == HatchZip.WrongPassword ? "Error: Wrong password"
+                : "Something went wrong during extraction";
+            if (saved)
+                uiBtnExtract.Text = Loc.T("Continue extraction");
+            ViewModel.ExtractionUIVisibility = false;
+            if (!outcome.Cancelled && !App.Instance.IsWindowActiveAndControlInFocus(MainControl.Downloads))
+                ToastMessageHelper.CreateToastMessage(Loc.T("Extraction Failed"), ViewModel.Game.Title, Path.Combine(LoginManager.Instance.GetUserProfile().ImageCacheDir, "gbox", $"{ViewModel.Game?.ID}.{ViewModel.Game?.Metadata?.Cover?.ID}"));
+            return false;
+        }
+
+        private void InPlaceProgress(long done, long total)
+        {
+            ViewModel.GameExtractionProgress = (int)Math.Clamp(done * 100 / total, 0, 100);
+            downloadSpeedCalc.UpdateSpeed(done);
+            ViewModel.ExtractionInfo = DownloadText.Line(done, total, downloadSpeedCalc.GetCurrentSpeed());
+        }
+
         private async void OpenInstallOptions_Click(object? sender, RoutedEventArgs e)
         {
             await OpenExtractedDiscImages();
@@ -1404,6 +1624,12 @@ namespace gamevault.UserControls
             Helper.Platform.Antivirus.Remember(new Helper.Platform.AntivirusRemoval(ViewModel.Game?.Title ?? "", gone.Count, gone.Count - still, DateTime.UtcNow));
             if (still == 0)
                 return true;
+            // Emptied by its extraction: only a new download brings these files back
+            if (!ArchiveStillThere())
+            {
+                MainWindowViewModel.Instance.AppBarText = Loc.F("Files of '{0}' are missing: download it again to get them back", ViewModel.Game?.Title);
+                return true;
+            }
             // The folder is allowed now: an extraction keeps every file
             antivirusExtractedAgain = true;
             try { await Extract(); }

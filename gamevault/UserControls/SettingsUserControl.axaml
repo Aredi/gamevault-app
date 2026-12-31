@@ -225,6 +225,9 @@
                                 <local:SettingRow Title="{l:T 'Mount ISO instead of extracting (Must be unmounted manually)'}">
                                     <ToggleSwitch IsChecked="{Binding MountIso}" />
                                 </local:SettingRow>
+                                <local:SettingRow Title="{l:T 'Always extract by emptying the archive'}" Hint="{l:T 'The archive shrinks as the game comes out of it: about half the disk space. Used anyway when the disk is short of space. An extraction stopped halfway continues where it was.'}">
+                                    <ToggleSwitch IsChecked="{Binding ExtractInPlace}" />
+                                </local:SettingRow>
                             </StackPanel>
                         </Border>
                         <TextBlock Classes="h1" Text="{l:T 'Installation'}" />

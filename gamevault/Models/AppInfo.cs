@@ -21,6 +21,8 @@ namespace gamevault.Models
         AutoExtract,
         AutoInstallPortable,
         AutoDeletePortable,
+        //"1": every archive HatchZip can open is extracted by emptying it, not only when the disk is short of space
+        ExtractInPlace,
         ExtractionFinished,
         RunningInTrayMessage,
         DownloadLimit,

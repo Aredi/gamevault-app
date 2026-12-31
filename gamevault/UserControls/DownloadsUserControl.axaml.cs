@@ -227,7 +227,7 @@ namespace gamevault.UserControls
             if (root == null)
                 return false;
             // A repair by pieces checks its own space: it needs a few files, not the game (other archives come whole)
-            if ((repair == null || !IsByPieces(game)) && !IsEnoughDriveSpaceAvailable(Convert.ToInt64(game.Size), root))
+            if ((repair == null || !IsByPieces(game)) && !IsEnoughDriveSpaceAvailable(Convert.ToInt64(game.Size), root, game.Path))
             {
                 MainWindowViewModel.Instance.AppBarText = Loc.F("Not enough space available to update '{0}'", game.Title);
                 return false;
@@ -286,7 +286,7 @@ namespace gamevault.UserControls
                 return Fail(Loc.F("'{0}' is already downloaded on this PC", game.Title));
             if (!unattended && await IsAlreadyDownloaded(game.ID))
                 return Loc.T("The game was already downloaded");
-            if (!IsEnoughDriveSpaceAvailable(Convert.ToInt64(game.Size), selectedDirectory))
+            if (!IsEnoughDriveSpaceAvailable(Convert.ToInt64(game.Size), selectedDirectory, game.Path))
             {
                 string? driveName = PlatformInfo.GetDriveForPath(selectedDirectory)?.Name ?? Path.GetPathRoot(selectedDirectory);
                 return Fail(Loc.F("Not enough space available for drive {0}", driveName));
@@ -332,10 +332,16 @@ namespace gamevault.UserControls
             }
             return false;
         }
-        private bool IsEnoughDriveSpaceAvailable(long gameSize, string directory)
+        private bool IsEnoughDriveSpaceAvailable(long gameSize, string directory, string? serverPath)
         {
+            if (GameDownloadUserControl.FreeSpace(directory) is not long free)
+                return false;
             // The archive stays next to what it extracts to, which is at least as big
-            return GameDownloadUserControl.FreeSpace(directory) is long free && free - 1000 > gameSize * 2;
+            if (free - 1000 > gameSize * 2)
+                return true;
+            // Or HatchZip empties it as it extracts (told again once the archive is there, if it can not)
+            return GameVault.Core.Downloads.HatchZip.CanExtract(Path.GetFileName(serverPath ?? "")) && ToolLocator.HatchZip() != null
+                && GameVault.Core.Downloads.HatchZip.FitsBeforeDownload(free, gameSize);
         }
 
         private async void DeleteAllDownloads_Click(object sender, RoutedEventArgs e)

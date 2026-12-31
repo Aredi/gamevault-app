@@ -43,6 +43,8 @@ jobs:
           mkdir -p publish/GameVault/Lib/savegame
           tar -xzf ludusavi.tar.gz -C publish/GameVault/Lib/savegame
           chmod +x publish/GameVault/gamevault publish/GameVault/Lib/savegame/ludusavi
+      - name: Bundle HatchZip (extraction that empties the archive)
+        run: bash packaging/hatchzip/bundle.sh publish/GameVault linux-x64
       - name: Portable archive
         run: tar -czf SanctuaryVault-linux-x64.tar.gz -C publish GameVault --transform s/^GameVault/SanctuaryVault/
       - name: AppImage (Velopack)
@@ -80,6 +82,9 @@ jobs:
           echo "$LUDUSAVI_WIN64_SHA256  ludusavi.zip" | sha256sum -c -
           mkdir -p publish/GameVault/Lib/savegame
           7z x -y ludusavi.zip -opublish/GameVault/Lib/savegame
+      - name: Bundle HatchZip (extraction that empties the archive)
+        shell: bash
+        run: bash packaging/hatchzip/bundle.sh publish/GameVault win-x64
       - name: Setup.exe (Velopack)
         shell: bash
         run: |

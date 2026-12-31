@@ -103,6 +103,7 @@ namespace gamevault.ViewModels
             // On unless the user turned it off: downloaded games are ready without an extra click
             m_AutoExtract = (Preferences.Get(AppConfigKey.AutoExtract, userConfigFile) != "0"); OnPropertyChanged(nameof(AutoExtract));
             autoDeletePortableGameFiles = Preferences.Get(AppConfigKey.AutoDeletePortable, userConfigFile) == "1"; OnPropertyChanged(nameof(AutoDeletePortableGameFiles));
+            extractInPlace = Preferences.Get(AppConfigKey.ExtractInPlace, userConfigFile) == "1"; OnPropertyChanged(nameof(ExtractInPlace));
             retainLibarySortByAndOrderBy = Preferences.Get(AppConfigKey.RetainLibarySortByAndOrderBy, userConfigFile) == "1"; OnPropertyChanged(nameof(RetainLibarySortByAndOrderBy));
 
             string analyticsPreference = Preferences.Get(AppConfigKey.SendAnonymousAnalytics, userConfigFile);
@@ -403,6 +404,18 @@ namespace gamevault.ViewModels
                     stringValue = "0";
                 }
                 Preferences.Set(AppConfigKey.AutoDeletePortable, stringValue, userConfigFile);
+            }
+        }
+        private bool extractInPlace;
+        /// <summary>Every archive is emptied as it is extracted (HatchZip); off, only when the disk is short of space.</summary>
+        public bool ExtractInPlace
+        {
+            get => extractInPlace;
+            set
+            {
+                extractInPlace = value;
+                OnPropertyChanged();
+                Preferences.Set(AppConfigKey.ExtractInPlace, value ? "1" : "0", userConfigFile);
             }
         }
         /// <summary>Windows: after an extraction, the files an antivirus took away are told (on unless turned off).</summary>
