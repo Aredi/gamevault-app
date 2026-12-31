@@ -71,9 +71,9 @@ namespace gamevault.UserControls
             var (main, second) = DownloadActions(card.Download);
             var buttons = new List<CouchStat>();
             if (main != null)
-                buttons.Add(new CouchStat(CouchGlyphs.Label(ButtonStyle, "A"), main));
+                buttons.Add(new CouchStat(CouchGlyphs.Label(ButtonStyle, "A"), main) { Command = CouchCommand.Accept });
             if (second != null)
-                buttons.Add(new CouchStat(CouchGlyphs.Label(ButtonStyle, "X"), second));
+                buttons.Add(new CouchStat(CouchGlyphs.Label(ButtonStyle, "X"), second) { Command = CouchCommand.View });
             return buttons;
         }
 

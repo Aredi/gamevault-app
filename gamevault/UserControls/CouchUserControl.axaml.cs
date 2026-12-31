@@ -66,7 +66,11 @@ namespace gamevault.UserControls
     }
 
     /// <summary>A line of a game's numbers ("Play time", "12 h"), or a button and what it does.</summary>
-    internal sealed record CouchStat(string Label, string Value);
+    internal sealed record CouchStat(string Label, string Value)
+    {
+        /// <summary>A button's hint: what it does, pressed by touch or with a mouse; null for a number.</summary>
+        public CouchCommand? Command { get; init; }
+    }
 
     /// <summary>An action of a game's screen or a line of the menu.</summary>
     internal class CouchLine : ViewModelBase
@@ -205,6 +209,7 @@ namespace gamevault.UserControls
             uiKeyboard.Typed += Type;
             Tapped += Pointed;
             InitMore();
+            InitTouch();
             // The second click of two fast ones is a double tap, not a tap: it opens what the first one selected
             DoubleTapped += Pointed;
         }
@@ -578,7 +583,10 @@ namespace gamevault.UserControls
                 return;
             }
             foreach (CouchCommand command in repeater.Next(held, clock.Elapsed))
+            {
+                UseTouch(false);
                 Handle(command);
+            }
         }
 
         /// <summary>The keyboard does what the gamepad does.</summary>
@@ -871,35 +879,6 @@ namespace gamevault.UserControls
             ShowEdited();
         }
 
-        /// <summary>A mouse or a remote that points: a click selects, a click on what is selected opens it.</summary>
-        private void Pointed(object? sender, Avalonia.Input.TappedEventArgs e)
-        {
-            if (MainWindowViewModel.Instance.Popup != null)
-                return;
-            object? data = (e.Source as Avalonia.Visual)?.GetSelfAndVisualAncestors().OfType<Control>().Select(c => c.DataContext).FirstOrDefault(d => d is CouchItem or CouchLine or CouchTab);
-            if (data is CouchItem item && Navigator.Screen == CouchScreen.Home && Navigator.Tab < Tabs.Count && Tabs[Navigator.Tab].Items.IndexOf(item) is >= 0 and int index)
-            {
-                if (index == Navigator.Index)
-                    Handle(CouchCommand.Accept);
-                else
-                {
-                    CouchItem? before = Current;
-                    Navigator.Select(Navigator.Tab, index);
-                    ShowSelection(before);
-                }
-            }
-            else if (data is CouchTab tab && Navigator.Screen == CouchScreen.Home && Tabs.IndexOf(tab) is >= 0 and int to && to != Navigator.Tab)
-            {
-                Navigator.SelectTab(to);
-                ShowTab();
-            }
-            else if (data is CouchLine line && (Navigator.Screen == CouchScreen.Menu ? MenuLines : Actions).IndexOf(line) is >= 0 and int at)
-            {
-                Navigator.SelectLine(at);
-                Handle(CouchCommand.Accept);
-            }
-        }
-
         // --- What is shown ---
 
         /// <summary>The tab's games in the strip and the grid, its selected game shown.</summary>
@@ -935,6 +914,8 @@ namespace gamevault.UserControls
         /// <summary>The selected cover in the middle of the strip, its row in the middle of the grid.</summary>
         private void ScrollToSelection()
         {
+            foreach (var (list, slide) in slides)
+                list.Transitions ??= slide;
             int index = Math.Max(0, Navigator.Index);
             double x = Side + index * (CardWidth + StripGap) + CardWidth / 2 - uiStrip.Viewport.Width / 2;
             double y = GridTop + index / Navigator.Columns * (CardHeight + GridRowGap) + CardHeight / 2 - uiGrid.Viewport.Height / 2;
@@ -954,6 +935,8 @@ namespace gamevault.UserControls
         internal string HeroTitle => uiTitle.Text ?? "";
         internal IReadOnlyList<CouchStat> Stats { get; private set; } = Array.Empty<CouchStat>();
         internal IReadOnlyList<CouchStat> Hints { get; private set; } = Array.Empty<CouchStat>();
+        /// <summary>The same with the buttons as an Xbox gamepad names them.</summary>
+        private IReadOnlyList<CouchStat> screenHints = Array.Empty<CouchStat>();
 
         /// <summary>The selected game's name and numbers; its picture a moment later (a held direction passes many games).</summary>
         private void ShowHero(CouchItem? item)
@@ -1114,9 +1097,9 @@ namespace gamevault.UserControls
             uiMenuHelp.Text = Navigator.MenuLine < MenuLines.Count ? MenuLines[Navigator.MenuLine].Help ?? "" : "";
             if (screen == CouchScreen.Menu)
                 Dispatcher.UIThread.Post(() => (MenuItems.ContainerFromIndex(Navigator.MenuLine) as Control)?.BringIntoView(), DispatcherPriority.Background);
-            uiPadState.Text = gamepad is { CanRead: true } ? "" : Loc.T("No gamepad can be read on this PC: the arrows, Enter and Escape do the same.");
+            uiPadState.Text = TouchMode || gamepad is { CanRead: true } ? "" : Loc.T("No gamepad can be read on this PC: the arrows, Enter and Escape do the same.");
 
-            Hints = Searching ? new[] { new CouchStat("A", Loc.T("Type")), new CouchStat("X", Loc.T("Erase")), new CouchStat("Y", Loc.T("Space")), new CouchStat("B", Loc.T("Close")) } : screen switch
+            screenHints = Searching ? new[] { new CouchStat("A", Loc.T("Type")), new CouchStat("X", Loc.T("Erase")), new CouchStat("Y", Loc.T("Space")), new CouchStat("B", Loc.T("Close")) } : screen switch
             {
                 CouchScreen.Menu => MenuHints(),
                 CouchScreen.Details => new[] { new CouchStat("A", Loc.T("Choose")), new CouchStat("B", Loc.T("Back")), new CouchStat("LB RB", Loc.T("Other games")), new CouchStat("START", Loc.T("Menu")) },
@@ -1127,15 +1110,14 @@ namespace gamevault.UserControls
                 },
             };
             if (!Searching && screen == CouchScreen.Home)
-                Hints = Hints.Concat(new[] { new CouchStat("BACK", Loc.T("Quick access")), new CouchStat("L3", Loc.T("Filters")) }).ToArray();
+                screenHints = screenHints.Concat(new[] { new CouchStat("BACK", Loc.T("Quick access")), new CouchStat("L3", Loc.T("Filters")) }).ToArray();
             // A game left running behind the mode: the way back to it, first
             if (!Searching && screen != CouchScreen.Menu && GameBehind != null && OperatingSystem.IsWindows() && Settings.Overlay)
-                Hints = new[] { new CouchStat("START BACK", Loc.T("Back to the game")) }.Concat(Hints).ToArray();
+                screenHints = new[] { new CouchStat("START BACK", Loc.T("Back to the game")) }.Concat(screenHints).ToArray();
+            ShowHints();
             string style = ButtonStyle;
-            Hints = Hints.Select(h => h with { Label = CouchGlyphs.Label(style, h.Label) }).ToArray();
             uiTabLeftKey.Text = CouchGlyphs.Label(style, "LB");
             uiTabRightKey.Text = CouchGlyphs.Label(style, "RB");
-            uiHints.ItemsSource = Hints;
             uiMenuTitle.Text = MenuTitle;
             Dispatcher.UIThread.Post(ScrollToSelection, DispatcherPriority.Background);
         }

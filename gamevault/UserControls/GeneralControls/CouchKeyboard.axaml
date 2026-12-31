@@ -35,7 +35,11 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="local:CouchKey">
                         <Border Classes="key" Classes.selected="{Binding IsSelected}">
-                            <TextBlock Text="{Binding Text}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Panel>
+                                <TextBlock Text="{Binding Text}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                                <Path Data="{Binding Icon}" Fill="#F4F6FA" Width="26" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Panel>
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

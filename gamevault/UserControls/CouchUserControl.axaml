@@ -181,6 +181,33 @@
             <Setter Property="BorderBrush" Value="#CCFFFFFF" />
             <Setter Property="BorderThickness" Value="2" />
         </Style>
+        <!-- The buttons' hints; by touch, buttons themselves, large enough for a finger on a phone -->
+        <Style Selector="WrapPanel.couchHints">
+            <Setter Property="ItemSpacing" Value="34" />
+            <Setter Property="LineSpacing" Value="10" />
+        </Style>
+        <Style Selector="ItemsControl.touch WrapPanel.couchHints">
+            <Setter Property="ItemSpacing" Value="14" />
+        </Style>
+        <Style Selector="Border.couchHint">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="TextBlock.couchHintText">
+            <Setter Property="FontSize" Value="19" />
+        </Style>
+        <Style Selector="ItemsControl.touch Border.couchHint">
+            <Setter Property="Background" Value="#33FFFFFF" />
+            <Setter Property="BorderBrush" Value="#3DFFFFFF" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="CornerRadius" Value="34" />
+            <Setter Property="Padding" Value="28,18" />
+        </Style>
+        <Style Selector="ItemsControl.touch TextBlock.couchHintText">
+            <Setter Property="FontSize" Value="25" />
+        </Style>
+        <Style Selector="ItemsControl.touch Border.couchKey">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
         <Style Selector="Border.couchGlass">
             <Setter Property="Background" Value="#B80B1018" />
             <Setter Property="BorderBrush" Value="#26FFFFFF" />
@@ -295,7 +322,7 @@
                             <DoubleTransition Property="Opacity" Duration="0:0:0.3" />
                         </Transitions>
                     </Grid.Transitions>
-                    <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                    <StackPanel x:Name="uiPlayerBox" Background="Transparent" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
                         <Border Width="52" Height="52" CornerRadius="26" ClipToBounds="True" Background="#22FFFFFF">
                             <local:CacheImage x:Name="uiAvatar" ImageCacheType="UserAvatar" Stretch="UniformToFill" />
                         </Border>
@@ -317,8 +344,11 @@
                     <!-- No wider than what the player and the time leave (a stack let the tabs run under the time); on a narrow screen,
                          a line of their own (Fit) -->
                     <Grid Grid.Column="1" x:Name="uiTabsBar" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,0">
+                        <!-- Larger than drawn, for a finger -->
+                        <Border x:Name="uiTabLeft" Background="Transparent" Padding="10,14" Margin="-10,-14">
                         <Border Classes="couchKey" VerticalAlignment="Center">
                             <TextBlock x:Name="uiTabLeftKey" Text="LB" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
                         </Border>
                         <ScrollViewer Grid.Column="1" x:Name="uiTabsScroll" MaxWidth="1100" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
                             <ItemsControl x:Name="uiTabs">
@@ -336,8 +366,10 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
-                        <Border Grid.Column="2" Classes="couchKey" VerticalAlignment="Center">
+                        <Border Grid.Column="2" x:Name="uiTabRight" Background="Transparent" Padding="10,14" Margin="-10,-14">
+                        <Border Classes="couchKey" VerticalAlignment="Center">
                             <TextBlock x:Name="uiTabRightKey" Text="RB" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
                         </Border>
                     </Grid>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="20" VerticalAlignment="Center">
@@ -737,7 +769,7 @@
                                                         </ItemsControl.ItemsPanel>
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="local:CouchStat">
-                                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                <StackPanel Orientation="Horizontal" Spacing="8" Background="Transparent">
                                                                     <Border Classes="couchKey" MinWidth="30" Height="30">
                                                                         <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                                     </Border>
@@ -874,17 +906,19 @@
                 <ItemsControl Grid.Row="2" x:Name="uiHints" Margin="72,0,72,30" HorizontalAlignment="Center">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <WrapPanel ItemSpacing="34" LineSpacing="10" ItemsAlignment="Center" />
+                            <WrapPanel Classes="couchHints" ItemsAlignment="Center" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="local:CouchStat">
+                            <Border Classes="couchHint">
                             <StackPanel Orientation="Horizontal" Spacing="11">
                                 <Border Classes="couchKey">
                                     <TextBlock Text="{Binding Label}" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock Text="{Binding Value}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Classes="couchHintText" Text="{Binding Value}" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </StackPanel>
+                            </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

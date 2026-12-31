@@ -77,7 +77,7 @@ namespace gamevault.UserControls
             }
             uiShadeLeft.Opacity = uiShadeBottom.Opacity = s.Shade == "light" ? 0.55 : 1;
             uiShadeStrong.IsVisible = s.Shade == "strong";
-            uiHints.IsVisible = s.Hints;
+            uiHints.IsVisible = s.Hints || TouchMode;
             uiClock.IsVisible = s.Clock;
             RevealTopBar();
             BuildPack();

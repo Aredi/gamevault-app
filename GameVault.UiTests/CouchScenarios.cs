@@ -1148,6 +1148,95 @@ namespace GameVault.UiTests
             }
         }
 
+        /// <summary>A phone without a controller: everything the gamepad does is a tap or a swipe.</summary>
+        [AvaloniaFact]
+        public async Task ByTouch_TheHintsAreButtons_AndTheGamesAreTapped()
+        {
+            await TestSession.GetAsync();
+            var couch = new CouchUserControl();
+            var window = new Window { Width = 2400, Height = 1080, Content = couch };
+            Control Cover(int index)
+            {
+                Dispatcher.UIThread.RunJobs();
+                return (Control)couch.uiStripItems.TryGetElement(index)!;
+            }
+            void Tap(Control control)
+            {
+                Dispatcher.UIThread.RunJobs();
+                Point at = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseUp(at, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                // Not a double tap with the next one
+                Thread.Sleep(20);
+            }
+            void Press(string hint) => Tap(couch.uiHints.ContainerFromIndex(couch.Hints.ToList().FindIndex(h => h.Value == Loc.T(hint)))!);
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                couch.Settings = new CouchSettings { Hints = false };
+                couch.Show(Array.Empty<Game>(), Retro());
+                // Buttons for a finger, shown even when the gamepad's hints are off; what a tap does is not among them
+                couch.UseTouch(true);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(couch.uiHints.IsVisible);
+                Assert.DoesNotContain(couch.Hints, h => h.Value == Loc.T("Open") || h.Value == Loc.T("Tabs") || h.Value == Loc.T("Letters"));
+                Assert.True(couch.uiHints.ContainerFromIndex(0)!.Bounds.Height >= 60);
+                Capture(window, "touch-home");
+
+                // The menu, then beside it: closed
+                Press("Menu");
+                Assert.Equal(CouchScreen.Menu, couch.Navigator.Screen);
+                Capture(window, "touch-menu");
+                window.MouseDown(new Point(60, 540), MouseButton.Left);
+                window.MouseUp(new Point(60, 540), MouseButton.Left);
+                Assert.Equal(CouchScreen.Home, couch.Navigator.Screen);
+
+                // A swipe: the next tab, and back; a tap on a tab
+                int home = couch.Navigator.Tab;
+                couch.Swiped(next: true);
+                Assert.Equal(home + 1, couch.Navigator.Tab);
+                couch.Swiped(next: false);
+                Assert.Equal(home, couch.Navigator.Tab);
+                int nes = couch.Tabs.FindIndex(t => t.Name == "NES");
+                Tap(couch.uiTabs.ContainerFromIndex(nes)!);
+                Assert.Equal(nes, couch.Navigator.Tab);
+
+                // A game: chosen, then opened; "Back" comes back
+                Tap(Cover(1));
+                Assert.Equal(1, couch.Navigator.Index);
+                Assert.Equal(CouchScreen.Home, couch.Navigator.Screen);
+                Tap(Cover(1));
+                Assert.Equal(CouchScreen.Details, couch.Navigator.Screen);
+                Capture(window, "touch-game");
+                Press("Back");
+                Assert.Equal(CouchScreen.Home, couch.Navigator.Screen);
+
+                // The search: a key, then the game found; the keyboard goes
+                Press("Search");
+                Assert.True(couch.Searching);
+                couch.Type("Z");
+                Capture(window, "touch-search");
+                Tap(Cover(0));
+                Assert.False(couch.Searching);
+                Assert.Equal("Zelda", couch.Current!.Title);
+
+                // The login screen: a tap comes in
+                couch.ShowLogin(new List<LoginProfile> { new() { Name = "Ana", IsCurrent = true } });
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(Loc.T("Touch the screen to come in"), couch.uiLoginPrompt.Text);
+                Tap(couch.uiLogin);
+                Assert.False(couch.LoginShown);
+
+                // The gamepad again: its buttons named, the setting followed
+                couch.UseTouch(false);
+                Assert.False(couch.uiHints.IsVisible);
+                Assert.Contains(couch.Hints, h => h.Value == Loc.T("Open"));
+            }
+            finally { window.Close(); }
+        }
+
         [AvaloniaFact]
         public async Task AGamesTrailer_PlaysInItsScreenAfterAMoment_AndStopsUnderTheMenu()
         {

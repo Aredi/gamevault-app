@@ -200,8 +200,9 @@ namespace gamevault.UserControls
                 LoginProfiles[i].IsSelected = i == LoginSelected;
             LoginProfile chosen = LoginProfiles[LoginSelected];
             string a = CouchGlyphs.Label(ButtonStyle, "A");
-            uiLoginPrompt.Text = chosen.IsCurrent ? Loc.F("Press {0} to come in", a) : Loc.F("Press {0} to sign in as {1}", a, chosen.Name);
-            uiLoginOthers.Text = LoginProfiles.Count > 1 ? Loc.T("Left and right: another profile of this PC") : "";
+            uiLoginPrompt.Text = TouchMode ? (chosen.IsCurrent ? Loc.T("Touch the screen to come in") : Loc.F("Touch the screen to sign in as {0}", chosen.Name))
+                : chosen.IsCurrent ? Loc.F("Press {0} to come in", a) : Loc.F("Press {0} to sign in as {1}", a, chosen.Name);
+            uiLoginOthers.Text = LoginProfiles.Count > 1 && !TouchMode ? Loc.T("Left and right: another profile of this PC") : "";
         }
 
         private void ShowLoginClock()

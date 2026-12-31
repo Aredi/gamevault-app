@@ -123,6 +123,8 @@ if(v&&a){
   a.addEventListener('ended',function(){window.couchState='ended';});
   heard(a).catch(function(){said('failed');});
 }
+// The web page takes the taps on it, the mode under it sees none: a tap ends the video
+document.addEventListener('click',function(){if(v)v.pause();if(a)a.pause();window.couchState='ended';});
 (v||a).addEventListener('error',function(){said('failed');});
 </script></body></html>
 """;
