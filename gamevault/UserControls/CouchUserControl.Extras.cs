@@ -135,17 +135,37 @@ namespace gamevault.UserControls
         {
             try
             {
-                int achievements = 0, mastered = 0, minutes = all.Where(i => i.Pc != null).Sum(MinutesOf);
+                int achievements = 0, mastered = 0, challenges = 0, minutes = all.Where(i => i.Pc != null).Sum(MinutesOf);
                 if (LoginManager.Instance.GetCurrentUser() is { } user)
                 {
                     RetroLibrary.Player player = await RetroLibrary.PlayerOfAsync(user.ID);
                     achievements = player.Achievements.Values.Sum(g => g.Earned);
                     mastered = player.Achievements.Values.Count(g => g.Total > 0 && g.Earned == g.Total);
                     minutes += player.Plays.Sum(p => p.Minutes);
+                    challenges = await ChallengesDoneAsync(user.ID);
                 }
-                ShowLevel(CouchLevel.Of(achievements, mastered, minutes));
+                ShowLevel(CouchLevel.Of(achievements, mastered, minutes, challenges));
             }
             catch (Exception ex) { Log.Ignored(ex); }
+        }
+
+        internal static string TierColor(CouchLevel level) => level.Tier switch
+        {
+            CouchLevel.Silver => "#C9D3DD",
+            CouchLevel.Gold => "#F2C14E",
+            CouchLevel.Platinum => "#9FE7F5",
+            _ => "#C98A55",
+        };
+
+        /// <summary>The challenges of the week the player did, from the service's all-time list; 0 without it.</summary>
+        internal static async Task<int> ChallengesDoneAsync(int userId)
+        {
+            try { return (await ChallengesService.GetAsync())?.AllTime.FirstOrDefault(h => h.UserId == userId)?.Completed ?? 0; }
+            catch (Exception ex)
+            {
+                Log.Ignored(ex);
+                return 0;
+            }
         }
 
         internal static string TierName(CouchLevel level) => Loc.T(level.Tier switch
@@ -161,13 +181,7 @@ namespace gamevault.UserControls
             Level = level;
             uiLevel.IsVisible = true;
             uiLevelText.Text = Loc.F("Level {0} · {1}", level.Level, TierName(level));
-            uiLevelMedal.Fill = new SolidColorBrush(Color.Parse(level.Tier switch
-            {
-                CouchLevel.Silver => "#C9D3DD",
-                CouchLevel.Gold => "#F2C14E",
-                CouchLevel.Platinum => "#9FE7F5",
-                _ => "#C98A55",
-            }));
+            uiLevelMedal.Fill = new SolidColorBrush(Color.Parse(TierColor(level)));
             uiLevelBar.Width = Math.Round(70 * Math.Clamp(level.Progress, 0, 1));
             foreach (LoginProfile profile in LoginProfiles.Where(p => p.IsCurrent))
                 profile.LevelText = uiLevelText.Text;

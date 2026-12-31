@@ -340,6 +340,8 @@ namespace gamevault.UserControls
 
         /// <summary>The shown player's retro games, for the figures at the top of the profile.</summary>
         private List<RetroLibrary.Play> retroPlays = new();
+        /// <summary>The shown player's challenges of the week done, retro achievements and retro games at 100 %: their level and badges.</summary>
+        private (int Challenges, int Achievements, int Mastered) extras;
 
         private static string Time(int minutes) => (string)new gamevault.Converter.GameTimeConverter().Convert(minutes, typeof(string), null, System.Globalization.CultureInfo.CurrentCulture)!;
 
@@ -348,13 +350,17 @@ namespace gamevault.UserControls
         {
             ViewModel.RetroPlays = new();
             retroPlays = new();
+            extras = default;
+            uiLevel.IsVisible = false;
             ViewModel.Unlocks = new();
             ViewModel.AchievementsTotal = "";
             RetroLibrary.Player player = new();
             try { player = await RetroLibrary.PlayerOfAsync(userId); }
             catch (Exception ex) { Log.Ignored(ex); }
+            int challenges = await CouchUserControl.ChallengesDoneAsync(userId);
             if (generation != profileGeneration)
                 return;
+            extras = (challenges, player.Achievements.Values.Sum(g => g.Earned), player.Achievements.Values.Count(g => g.Total > 0 && g.Earned == g.Total));
             var plays = player.Plays;
             // The figures at the top count them too (once the profile is shown: else it takes them when it is)
             retroPlays = plays;
@@ -426,7 +432,8 @@ namespace gamevault.UserControls
             shownGeneration = profileGeneration;
             ProfileDocument shown = draft ?? profile;
             List<ProfileModuleView> views = ProfileModuleFactory.Build(shown, ViewModel.UserProgresses, chosenGames, ViewModel.CurrentShownUser, DateTime.UtcNow,
-                retroPlays.Select(p => (p.Minutes, p.LastPlayed)));
+                retroPlays.Select(p => (p.Minutes, p.LastPlayed)), extras);
+            ShowLevel();
             foreach (ProfileModuleView view in views)
                 view.IsEditing = draft != null;
             ViewModel.Modules = new System.Collections.ObjectModel.ObservableCollection<ProfileModuleView>(views);
@@ -434,6 +441,17 @@ namespace gamevault.UserControls
             if (draft == null)
                 ViewModel.AccentColor = profile.Accent != null ? Color.Parse(profile.Accent) : null;
             ViewModel.AddChoices = draft != null ? ProfileModuleFactory.Choices(draft) : new();
+        }
+
+        /// <summary>The shown player's level, as in the living-room mode: their time (PC and retro), challenges and retro achievements.</summary>
+        private void ShowLevel()
+        {
+            int minutes = ViewModel.UserProgresses.Sum(p => Math.Max(0, p.MinutesPlayed ?? 0)) + retroPlays.Sum(p => p.Minutes);
+            var level = GameVault.Core.Couch.CouchLevel.Of(extras.Achievements, extras.Mastered, minutes, extras.Challenges);
+            uiLevelText.Text = Loc.F("Level {0} · {1}", level.Level, CouchUserControl.TierName(level));
+            uiLevelMedal.Fill = new SolidColorBrush(Color.Parse(CouchUserControl.TierColor(level)));
+            uiLevelBar.Width = Math.Round(50 * Math.Clamp(level.Progress, 0, 1));
+            uiLevel.IsVisible = ViewModel.CurrentShownUser != null;
         }
 
         private void YearRecap_Click(object? sender, RoutedEventArgs e) =>

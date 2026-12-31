@@ -72,5 +72,20 @@ namespace GameVault.Core.Tests
             Assert.False(badges.ContainsKey("completed"));
             Assert.Empty(ProfileBadges.Compute(new ProfileStats(0, 0, 0, 0), null, 0, now));
         }
+
+        [Fact]
+        public void TheChallengesAndTheRetroAchievements_EarnTheirBadges_AndCountInTheLevel()
+        {
+            var now = new DateTime(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc);
+            var badges = ProfileBadges.Compute(new ProfileStats(0, 0, 0, 0), null, 0, now, challenges: 6, achievements: 120, mastered: 1).ToDictionary(b => b.Key);
+            Assert.Equal(2, badges["challenges"].Level);// 1, 5
+            Assert.Equal(10, badges["challenges"].NextGoal);
+            Assert.Equal(3, badges["achievements"].Level);// 10, 50, 100
+            Assert.Equal(1, badges["mastered"].Level);
+            // A challenge is worth ten points: from 0 to 10 points is level 2
+            Assert.Equal(1, GameVault.Core.Couch.CouchLevel.Of(0, 0, 0).Level);
+            Assert.Equal(2, GameVault.Core.Couch.CouchLevel.Of(0, 0, 0, challenges: 1).Level);
+            Assert.Equal(GameVault.Core.Couch.CouchLevel.Points(3, 1, 240) + 20, GameVault.Core.Couch.CouchLevel.Points(3, 1, 240, challenges: 2));
+        }
     }
 }

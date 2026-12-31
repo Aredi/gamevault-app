@@ -187,6 +187,9 @@ namespace gamevault.ViewModels
                 "member" => (Loc.T("Veteran"), Loc.F("Member for {0} days", badge.Value), "IconUser"),
                 "week" => (Loc.T("On a roll"), Loc.F(badge.Value == 1 ? "{0} game this week" : "{0} games this week", badge.Value), "IconPlay"),
                 "marathon" => (Loc.T("Marathoner"), Loc.F("{0} h on a single game", badge.Value), "IconGameViewRating"),
+                "challenges" => (Loc.T("Challenger"), Loc.F(badge.Value == 1 ? "{0} challenge of the week done" : "{0} challenges of the week done", badge.Value), "IconShowcase"),
+                "achievements" => (Loc.T("Hunter"), Loc.F(badge.Value == 1 ? "{0} retro achievement" : "{0} retro achievements", badge.Value), "IconNavRetro"),
+                "mastered" => (Loc.T("Perfectionist"), Loc.F(badge.Value == 1 ? "{0} game at 100 %" : "{0} games at 100 %", badge.Value), "IconCheck"),
                 _ => (badge.Key, "", "IconInfo"),
             };
             LevelText = Loc.F("Level {0}", badge.Level);
@@ -226,8 +229,9 @@ namespace gamevault.ViewModels
     {
         /// <summary>The sections of a profile, from what the player chose and what they played.</summary>
         /// <param name="retro">The retro games played (minutes, last session): counted in the figures with the server's games.</param>
+        /// <param name="extras">The challenges of the week done, the retro achievements and the retro games at 100 %, for their badges.</param>
         public static List<ProfileModuleView> Build(ProfileDocument profile, IReadOnlyList<Progress> progresses, IReadOnlyDictionary<int, Game> games, User? user, DateTime nowUtc,
-            IEnumerable<(int Minutes, DateTime LastPlayed)>? retro = null)
+            IEnumerable<(int Minutes, DateTime LastPlayed)>? retro = null, (int Challenges, int Achievements, int Mastered) extras = default)
         {
             ProfileStats stats = ProfileStats.Compute(progresses.Select(p => (p.MinutesPlayed ?? 0, p.LastPlayedAt, p.State))
                 .Concat((retro ?? Enumerable.Empty<(int, DateTime)>()).Select(r => (r.Item1, (DateTime?)r.Item2, (string?)null))), nowUtc);
@@ -260,7 +264,7 @@ namespace gamevault.ViewModels
                     ProfileModuleType.Favorite => Favorite(module, module.Games.Select(Chosen).OfType<ProfileGameView>().FirstOrDefault()),
                     ProfileModuleType.Text => new TextModuleView(module),
                     ProfileModuleType.Badges => new BadgesModuleView(module, ProfileBadges.Compute(stats, user?.CreatedAt,
-                        progresses.Select(p => p.MinutesPlayed ?? 0).DefaultIfEmpty(0).Max(), nowUtc)),
+                        progresses.Select(p => p.MinutesPlayed ?? 0).DefaultIfEmpty(0).Max(), nowUtc, extras.Challenges, extras.Achievements, extras.Mastered)),
                     _ => new TextModuleView(module),
                 };
                 views.Add(view);

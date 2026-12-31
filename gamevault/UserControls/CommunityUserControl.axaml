@@ -210,6 +210,16 @@
                                     <Border Background="{DynamicResource Brush.Accent3}" CornerRadius="10" Padding="10,3">
                                         <TextBlock Text="{Binding CurrentShownUser.Role, Converter={StaticResource roleNameConv}}" FontSize="12" FontWeight="Bold" />
                                     </Border>
+                                    <Border x:Name="uiLevel" CornerRadius="10" Padding="9,3" Background="{DynamicResource Brush.Surface}" IsVisible="False"
+                                            ToolTip.Tip="{l:T 'Earned with the time played, the challenges of the week and the retro achievements'}">
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <Ellipse x:Name="uiLevelMedal" Width="10" Height="10" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="uiLevelText" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" />
+                                            <Border Width="50" Height="4" CornerRadius="2" Background="{DynamicResource Brush.Line}" VerticalAlignment="Center">
+                                                <Border x:Name="uiLevelBar" HorizontalAlignment="Left" Height="4" CornerRadius="2" Background="{DynamicResource Brush.Accent}" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
                                     <Border x:Name="uiPlayingBadge" CornerRadius="10" Padding="10,3" Background="{Binding AccentColor, Converter={StaticResource accentBrushConv}}">
                                         <Border.IsVisible>
                                             <MultiBinding Converter="{StaticResource presenceConv}" ConverterParameter="isplaying">

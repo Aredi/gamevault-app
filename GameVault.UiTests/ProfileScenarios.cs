@@ -64,6 +64,15 @@ namespace GameVault.UiTests
             }.ToJson();
             SanctuaryService.Current = session.Server.Url;
             ProfileService.Reset();
+            object? challenges = session.Server.ChallengeState;
+            session.Server.ChallengeState = new
+            {
+                week = "2026-W53", startsAt = DateTime.UtcNow, endsAt = DateTime.UtcNow.AddDays(3),
+                challenge = new { kind = "games", goal = 3 },
+                board = Array.Empty<object>(),
+                allTime = new[] { new { userId = 1, username = "admin", completed = 2, first = 1 } },
+                past = Array.Empty<object>(),
+            };
             try
             {
                 MainWindowViewModel.Instance.SetActiveControl(MainControl.Community);
@@ -81,6 +90,11 @@ namespace GameVault.UiTests
                 Assert.Equal(new[] { 9602, 9603 }, showcase.Games.Select(g => g.Game.ID));
                 var badges = Assert.IsType<BadgesModuleView>(model.Modules[2]);
                 Assert.Contains(badges.Badges, b => b.Badge.Key == "hours" && b.Badge.Level == 3);
+                // The challenges of the week done earn their badge; the level shows at the top
+                await TestSession.WaitUntil(() => model.Modules.OfType<BadgesModuleView>().Any(m => m.Badges.Any(b => b.Badge.Key == "challenges" && b.Badge.Value == 2)),
+                    TimeSpan.FromSeconds(10), "the challenges' badge");
+                Assert.True(community.FindControl<Border>("uiLevel")!.IsVisible);
+                Assert.False(string.IsNullOrEmpty(community.FindControl<TextBlock>("uiLevelText")!.Text));
                 Assert.True(model.ShowCustomize);
 
                 // Customize: move the text up, drop the badges, choose another game, new tagline and color
@@ -121,6 +135,7 @@ namespace GameVault.UiTests
                 SanctuaryService.Current = SanctuaryService.Url;
                 ProfileService.Reset();
                 session.Server.Profiles.Clear();
+                session.Server.ChallengeState = challenges;
                 MainWindowViewModel.Instance.SetActiveControl(MainControl.Library);
             }
         }

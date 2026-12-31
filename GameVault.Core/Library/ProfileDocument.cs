@@ -154,12 +154,19 @@ namespace GameVault.Core.Library
             ["member"] = new[] { 30, 180, 365, 730, 1095 },
             ["week"] = new[] { 1, 3, 5 },
             ["marathon"] = new[] { 20, 50, 100, 200 },
+            ["challenges"] = new[] { 1, 5, 10, 25, 50 },
+            ["achievements"] = new[] { 10, 50, 100, 250, 500, 1000 },
+            ["mastered"] = new[] { 1, 3, 10, 25 },
         };
 
         /// <param name="stats">The figures of the profile.</param>
         /// <param name="memberSince">When the account was created (null: unknown).</param>
         /// <param name="longestMinutes">The most time spent on one game.</param>
-        public static List<ProfileBadge> Compute(ProfileStats stats, DateTime? memberSince, int longestMinutes, DateTime nowUtc)
+        /// <param name="challenges">The challenges of the week done.</param>
+        /// <param name="achievements">The retro achievements earned.</param>
+        /// <param name="mastered">The retro games at 100 %.</param>
+        public static List<ProfileBadge> Compute(ProfileStats stats, DateTime? memberSince, int longestMinutes, DateTime nowUtc,
+            int challenges = 0, int achievements = 0, int mastered = 0)
         {
             var values = new Dictionary<string, int>
             {
@@ -169,6 +176,9 @@ namespace GameVault.Core.Library
                 ["member"] = memberSince == null ? 0 : Math.Max(0, (int)(nowUtc - memberSince.Value.ToUniversalTime()).TotalDays),
                 ["week"] = stats.PlayedThisWeek,
                 ["marathon"] = longestMinutes / 60,
+                ["challenges"] = challenges,
+                ["achievements"] = achievements,
+                ["mastered"] = mastered,
             };
             var badges = new List<ProfileBadge>();
             foreach (var (key, steps) in Steps)
