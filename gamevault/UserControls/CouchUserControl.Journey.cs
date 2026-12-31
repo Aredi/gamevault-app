@@ -207,14 +207,14 @@ namespace gamevault.UserControls
                 if (item.Pc != null)
                     foreach (SaveVersion save in await SaveHistoryService.ListAsync(item.Pc.ID) ?? new())
                         Saved(save.SavedAt, save.Size);
-                else if (!item.Retro!.IsLocal)
+                else if (item.Retro != null)
                     foreach (var save in await RetroCloudSaves.HistoryAsync(item.Retro) ?? new())
                         Saved(save.SavedAt, save.Size);
             }
             catch (Exception ex) { Log.Ignored(ex); }// offline: the rest is told
             try
             {
-                if (item.Retro is { IsLocal: false } retro && RommAccount.IsLinked)
+                if (item.Retro is RetroGame retro && RommAccount.IsLinked)
                     foreach (var a in (await AchievementsNowAsync(retro)).Where(a => a.Earned && a.EarnedAt != null))
                         steps.Add(new JourneyStep(JourneyKind.Achievement, a.EarnedAt!.Value, a.Title, $"{Loc.T("Achievement earned")} · {Loc.F("{0} pts", a.Points)}", a.Badge));
             }

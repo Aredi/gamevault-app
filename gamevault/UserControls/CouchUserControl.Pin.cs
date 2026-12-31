@@ -67,6 +67,8 @@ namespace gamevault.UserControls
             string help = Loc.F("{0}: erase · {1}: back", CouchGlyphs.Label(style, "X"), CouchGlyphs.Label(style, "B"));
             if (pinStep == PinStep.ComeIn)
                 help += " · " + Loc.F("{0}: code forgotten", CouchGlyphs.Label(style, "START"));
+            if (TouchMode)
+                help = Loc.T("Touch the dots to erase") + (pinStep == PinStep.ComeIn ? " · " + Loc.T("Code forgotten: touch here") : "");
             uiLoginOthers.Text = help;
         }
 
@@ -167,7 +169,7 @@ namespace gamevault.UserControls
                 LeaveRequested?.Invoke();
                 return;
             }
-            string? typed = await App.Instance.Root.ShowInputAsync(Loc.F("Password of {0}", profile.Name), Loc.T("With it, the code is removed."),
+            string? typed = await App.Instance.MainWindow.ShowInputAsync(Loc.F("Password of {0}", profile.Name), Loc.T("With it, the code is removed."),
                 new MetroDialogSettings { AffirmativeButtonText = "OK", NegativeButtonText = "Cancel", IsPassword = true });
             if (typed == null)
                 return;

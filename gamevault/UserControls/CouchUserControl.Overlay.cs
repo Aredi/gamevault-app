@@ -215,7 +215,7 @@ namespace gamevault.UserControls
                             await Task.Run(TakeScreenshot);
                         },
                     });
-                if (game?.Item.Retro is { IsLocal: false } retro && RommAccount.IsLinked)
+                if (game?.Item.Retro is RetroGame retro && RommAccount.IsLinked)
                     lines.Add(new CouchLine { Text = Loc.T("Achievements"), Run = () => ShowOverlayAchievementsAsync(open, retro, () => ShowMain(Loc.T("Achievements"))) });
                 if (ChatService.Instance.IsAvailable)
                 {

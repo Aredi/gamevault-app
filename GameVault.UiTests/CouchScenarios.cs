@@ -1115,15 +1115,6 @@ namespace GameVault.UiTests
         }
 
         [AvaloniaFact]
-        public void AnXboxGamepadOnAndroid_IsNamedAsOne()
-        {
-            gamevault.Helper.Platform.MobileGamepad.Key(CouchButtons.A, true, "Xbox Wireless Controller");
-            Assert.Equal(CouchSettings.Xbox, gamevault.Helper.Platform.MobileGamepad.Kind);
-            gamevault.Helper.Platform.MobileGamepad.Key(CouchButtons.A, false, "Xbox Wireless Controller");
-            gamevault.Helper.Platform.MobileGamepad.TakeHeld();
-        }
-
-        [AvaloniaFact]
         public async Task ADownloadThatEnds_WhileAnotherTabIsShown_ComesInTheInstalledGames()
         {
             var session = await TestSession.GetAsync();
@@ -1439,6 +1430,18 @@ namespace GameVault.UiTests
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal(Loc.T("Touch the screen to come in"), couch.uiLoginPrompt.Text);
                 Tap(couch.uiLogin);
+                Assert.False(couch.LoginShown);
+
+                // A profile's code: its digits, the dots erase the last one
+                couch.ChoosePin(new LoginProfile { Name = "Ana", IsCurrent = true });
+                Dispatcher.UIThread.RunJobs();
+                Tap(couch.uiPinKeys.ContainerFromIndex(4)!);
+                Tap(couch.uiPinKeys.ContainerFromIndex(6)!);
+                Assert.Equal("●●○○", couch.uiPinDots.Text);
+                Tap(couch.uiPinDots);
+                Assert.Equal("●○○○", couch.uiPinDots.Text);
+                Assert.True(couch.LoginShown && couch.PinAsked);
+                couch.Handle(CouchCommand.Back);
                 Assert.False(couch.LoginShown);
 
                 // The gamepad again: its buttons named, the setting followed

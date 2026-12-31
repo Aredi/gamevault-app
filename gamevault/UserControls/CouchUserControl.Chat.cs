@@ -183,7 +183,7 @@ namespace gamevault.UserControls
         /// <summary>The client's own question, typed in with the mode's keyboard.</summary>
         private async Task WriteAsync(string id)
         {
-            string? text = await App.Instance.Root.ShowInputAsync(ChatTitle(id), "", new MetroDialogSettings { AffirmativeButtonText = "Send", NegativeButtonText = "Cancel" });
+            string? text = await App.Instance.MainWindow.ShowInputAsync(ChatTitle(id), "", new MetroDialogSettings { AffirmativeButtonText = "Send", NegativeButtonText = "Cancel" });
             if (!string.IsNullOrWhiteSpace(text) && chatOpen == id)
                 await SendAsync(text.Trim());
         }

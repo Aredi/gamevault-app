@@ -1043,7 +1043,7 @@
                         <TextBlock x:Name="uiLoginPrompt" Classes="couchPulse" FontSize="25" FontWeight="SemiBold" HorizontalAlignment="Center" />
                         <!-- The code of the profile: what is typed, then the ten digits -->
                         <StackPanel x:Name="uiPin" IsVisible="False" Spacing="16" Margin="0,10,0,0" HorizontalAlignment="Center">
-                            <TextBlock x:Name="uiPinDots" FontSize="38" LetterSpacing="16" HorizontalAlignment="Center" />
+                            <TextBlock x:Name="uiPinDots" Background="Transparent" Padding="30,4" FontSize="38" LetterSpacing="16" HorizontalAlignment="Center" />
                             <ItemsControl x:Name="uiPinKeys">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -1059,7 +1059,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
-                        <TextBlock x:Name="uiLoginOthers" FontSize="18" Opacity="0.6" HorizontalAlignment="Center" Margin="0,8,0,0" />
+                        <TextBlock x:Name="uiLoginOthers" Background="Transparent" Padding="24,14" FontSize="18" Opacity="0.6" HorizontalAlignment="Center" Margin="0,-6,0,0" />
                     </StackPanel>
                 </Panel>
                 <!-- What the client says (a game that does not start, a file missing): its bar is under the mode -->

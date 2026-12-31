@@ -79,8 +79,11 @@ namespace gamevault.UserControls
         internal void Swiped(bool next)
         {
             if (LoginShown)
-                Handle(next ? CouchCommand.Right : CouchCommand.Left);
-            else if (!uiCurtain.IsVisible && !FullTrailerShown && !Searching && Navigator.Screen != CouchScreen.Menu)
+            {
+                if (!PinAsked)
+                    Handle(next ? CouchCommand.Right : CouchCommand.Left);
+            }
+            else if (!uiCurtain.IsVisible && !FullTrailerShown && !Searching && (Navigator.Screen != CouchScreen.Menu || menu == CouchMenu.Captures))
                 Handle(next ? CouchCommand.NextTab : CouchCommand.PreviousTab);
         }
 
@@ -99,8 +102,8 @@ namespace gamevault.UserControls
         private void ShowHints()
         {
             string style = ButtonStyle;
-            // (A pauses or opens the chosen download: a tap on its card only chooses it)
-            bool downloads = Navigator.Screen == CouchScreen.Menu && menu == CouchMenu.Downloads;
+            // (A pauses or opens the chosen download or capture: a tap on it only chooses it)
+            bool downloads = MenuShown(CouchMenu.Downloads) || MenuShown(CouchMenu.Captures);
             Hints = screenHints.Where(h => !TouchMode || h.Label is not ("A" or "LB RB" or "LT RT") || (downloads && h.Label == "A"))
                 .Select(h => h with { Label = CouchGlyphs.Label(style, h.Label), Command = CommandOf(h.Label) }).ToArray();
             uiHints.ItemsSource = Hints;
@@ -122,6 +125,11 @@ namespace gamevault.UserControls
                 return;
             }
             List<object?> under = (e.Source as Visual)?.GetSelfAndVisualAncestors().OfType<Control>().Select(c => c.DataContext).ToList() ?? new();
+            if (LoginShown && PinAsked)
+            {
+                PointedPin(e.Source);
+                return;
+            }
             if (LoginShown)
             {
                 if (under.OfType<LoginProfile>().FirstOrDefault() is LoginProfile profile && LoginProfiles.IndexOf(profile) is >= 0 and int chosen)
@@ -146,6 +154,8 @@ namespace gamevault.UserControls
                 Handle(CouchCommand.Menu);
             else if (inMenu && menu == CouchMenu.InstallLocation && Within(e.Source, uiPlaceAskSwitch))
                 Handle(CouchCommand.Search);
+            else if (MenuShown(CouchMenu.Captures) && Within(e.Source, uiCapturePlay))
+                Handle(CouchCommand.Accept);
             // Beside a menu: closed (the installation's question is answered with its buttons)
             else if (inMenu && MenuPanel == uiMenuBox && Within(e.Source, uiMenu) && !Within(e.Source, uiMenuBox))
                 Handle(CouchCommand.Back);
@@ -182,8 +192,8 @@ namespace gamevault.UserControls
             else if (data is CouchLine line && (Navigator.Screen == CouchScreen.Menu ? MenuLines : Actions).IndexOf(line) is >= 0 and int at)
             {
                 Navigator.SelectLine(at);
-                // A download: its own buttons, once selected (a tap on it must not pause it)
-                if (line is CouchDownloadLine)
+                // A download: its own buttons, once selected (a tap on it must not pause it); a capture: shown large
+                if (line is CouchDownloadLine or CouchCaptureLine)
                     ShowScreen(false);
                 else
                     Handle(CouchCommand.Accept);

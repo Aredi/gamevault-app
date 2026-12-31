@@ -273,29 +273,15 @@ namespace gamevault.UserControls
             }
         }
 
-        /// <summary>A finger or a mouse on the login screen: a profile (chosen, then come in with), a digit of its code, the help of a forgotten one.</summary>
-        private void PointedLogin(Avalonia.Visual? source)
+        /// <summary>A finger or a mouse on a profile's code: a digit, the dots (the last one erased), the help of a forgotten one.</summary>
+        private void PointedPin(object? source)
         {
-            if (DialogService.Current != null)
-                return;
-            if (PinAsked)
-            {
-                if ((source as Control)?.DataContext is CouchKey key)
-                    TypePin(key.Text);
-                else if (ReferenceEquals(source, uiLoginOthers))
-                    HandlePin(CouchCommand.Menu);
-                return;
-            }
-            if ((source as Control)?.DataContext is not LoginProfile profile || LoginProfiles.IndexOf(profile) is not (>= 0 and int index))
-                return;
-            if (index == LoginSelected)
-            {
-                HandleLogin(CouchCommand.Accept);
-                return;
-            }
-            LoginSelected = index;
-            Play(CouchSound.Move);
-            ShowLoginSelection();
+            if ((source as Control)?.DataContext is CouchKey key)
+                TypePin(key.Text);
+            else if (ReferenceEquals(source, uiPinDots))
+                ErasePin();
+            else if (ReferenceEquals(source, uiLoginOthers))
+                HandlePin(CouchCommand.Menu);
         }
     }
 }

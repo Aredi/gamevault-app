@@ -47,24 +47,23 @@ namespace gamevault.UserControls
             var lines = CouchTheme.Ready.Select(t => Use(t, Loc.T(t.Name), "A look that comes with SanctuaryVault: its colors, its backgrounds, its layout and its sounds.")).ToList();
             lines.AddRange(KeptThemes().Select(t => Use(t, t.Name, "A look of your folder of themes.")));
             lines.Add(new CouchLine { Text = Loc.T("Keep my look as a theme..."), Help = Loc.T("A small file with your colors, your layout and your sounds, to come back to or to give to a friend. Your applications and your pictures stay out of it."), Run = AskThemeNameAsync });
-            if (!PlatformInfo.IsAndroid)
-                lines.Add(new CouchLine
+            lines.Add(new CouchLine
+            {
+                Text = Loc.T("Open the folder of themes"),
+                Help = Loc.T("Give a file from here to a friend, or put theirs here: it comes in this list."),
+                Run = () =>
                 {
-                    Text = Loc.T("Open the folder of themes"),
-                    Help = Loc.T("Give a file from here to a friend, or put theirs here: it comes in this list."),
-                    Run = () =>
-                    {
-                        Directory.CreateDirectory(ThemesFolder);
-                        PlatformInfo.OpenFolder(ThemesFolder);
-                        return Task.CompletedTask;
-                    },
-                });
+                    Directory.CreateDirectory(ThemesFolder);
+                    PlatformInfo.OpenFolder(ThemesFolder);
+                    return Task.CompletedTask;
+                },
+            });
             return lines;
         }
 
         private async Task AskThemeNameAsync()
         {
-            string? name = await App.Instance.Root.ShowInputAsync(Loc.T("Name of the theme"), "", new MetroDialogSettings { AffirmativeButtonText = "Save", NegativeButtonText = "Cancel" });
+            string? name = await App.Instance.MainWindow.ShowInputAsync(Loc.T("Name of the theme"), "", new MetroDialogSettings { AffirmativeButtonText = "Save", NegativeButtonText = "Cancel" });
             if (string.IsNullOrWhiteSpace(name))
                 return;
             string file = Path.Combine(ThemesFolder, CouchTheme.FileName(name));
