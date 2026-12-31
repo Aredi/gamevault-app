@@ -188,6 +188,12 @@ namespace GameVault.UiTests
         public ConcurrentDictionary<int, object> PcHelp { get; } = new();
         /// <summary>The year's recap the service answers (GET /recap/{year}); none: 404 like an older service.</summary>
         public object? Recap { get; set; }
+        /// <summary>Steam's achievements of a game (GET /steam/achievements/{appId}), by Steam number; none: 404.</summary>
+        public ConcurrentDictionary<string, object> SteamAchievements { get; } = new();
+        /// <summary>The players' achievement counts of a PC game (GET /pc-achievements/{id}), by game.</summary>
+        public ConcurrentDictionary<int, object> PcAchievements { get; } = new();
+        /// <summary>The player's achievements sent (PUT /pc-achievements/{id}/me), their bodies.</summary>
+        public ConcurrentQueue<(int Game, string Body)> PcAchievementsSent { get; } = new();
         /// <summary>The Linux reports sent (PUT /pc-games/{id}/linux-report), their bodies.</summary>
         public ConcurrentQueue<(int Game, string Body)> LinuxReportsSent { get; } = new();
         /// <summary>The file every GameBanana download gives: a mod Eden reads.</summary>
@@ -1050,6 +1056,21 @@ namespace GameVault.UiTests
                     else
                         response.StatusCode = 404;
                 }
+                else if ((match = Regex.Match(path, @"^/steam/achievements/(\d+)$")).Success && request.HttpMethod == "GET")
+                {
+                    if (SteamAchievements.TryGetValue(match.Groups[1].Value, out object? list))
+                        await Json(response, list);
+                    else
+                        response.StatusCode = 404;
+                }
+                else if ((match = Regex.Match(path, @"^/pc-achievements/(\d+)/me$")).Success && request.HttpMethod == "PUT")
+                {
+                    string body = await new StreamReader(request.InputStream).ReadToEndAsync();
+                    PcAchievementsSent.Enqueue((int.Parse(match.Groups[1].Value), body));
+                    await Json(response, new { });
+                }
+                else if ((match = Regex.Match(path, @"^/pc-achievements/(\d+)$")).Success && request.HttpMethod == "GET")
+                    await Json(response, PcAchievements.TryGetValue(int.Parse(match.Groups[1].Value), out object? players) ? players : Array.Empty<object>());
                 else if ((match = Regex.Match(path, @"^/pc-games/(\d+)/help$")).Success && request.HttpMethod == "GET")
                 {
                     if (PcHelp.TryGetValue(int.Parse(match.Groups[1].Value), out object? help))

@@ -112,6 +112,7 @@ namespace gamevault.UserControls
                 ViewModel.IsDownloaded = IsGameDownloaded(ViewModel.Game);
                 ViewModel.IsUpdateAvailable = HasUpdate(ViewModel.Game);
                 _ = ShowRemovedFilesAsync();
+                _ = ShowAchievementsAsync();
                 PrepareMarkdownElements();
                 _ = Task.Run(async () =>
                 {
@@ -178,6 +179,7 @@ namespace gamevault.UserControls
             ViewModel.IsDownloaded = IsGameDownloaded(ViewModel.Game);
             ViewModel.IsUpdateAvailable = HasUpdate(ViewModel.Game);
             PrepareMarkdownElements();
+            _ = ShowAchievementsAsync();
             this.IsEnabled = true;
         }
         public void RefreshGame(Game game)
@@ -271,6 +273,15 @@ namespace gamevault.UserControls
             finally { uiRemoved.IsEnabled = true; }
         }
 
+        /// <summary>The crack's achievements of the game installed here, and the other players' counts.</summary>
+        private async Task ShowAchievementsAsync()
+        {
+            if (ViewModel.Game is not Game game)
+                return;
+            string? installation = InstallViewModel.Instance.InstalledGames.FirstOrDefault(g => g.Key.ID == game.ID).Value;
+            try { await uiAchievements.LoadAsync(game.ID, installation); }
+            catch (Exception ex) { Log.Ignored(ex); }
+        }
         private bool IsGameInstalled(Game? game)
         {
             if (game == null)

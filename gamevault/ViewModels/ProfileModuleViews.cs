@@ -188,7 +188,7 @@ namespace gamevault.ViewModels
                 "week" => (Loc.T("On a roll"), Loc.F(badge.Value == 1 ? "{0} game this week" : "{0} games this week", badge.Value), "IconPlay"),
                 "marathon" => (Loc.T("Marathoner"), Loc.F("{0} h on a single game", badge.Value), "IconGameViewRating"),
                 "challenges" => (Loc.T("Challenger"), Loc.F(badge.Value == 1 ? "{0} challenge of the week done" : "{0} challenges of the week done", badge.Value), "IconShowcase"),
-                "achievements" => (Loc.T("Hunter"), Loc.F(badge.Value == 1 ? "{0} retro achievement" : "{0} retro achievements", badge.Value), "IconNavRetro"),
+                "achievements" => (Loc.T("Hunter"), Loc.F(badge.Value == 1 ? "{0} achievement" : "{0} achievements", badge.Value), "IconNavRetro"),
                 "mastered" => (Loc.T("Perfectionist"), Loc.F(badge.Value == 1 ? "{0} game at 100 %" : "{0} games at 100 %", badge.Value), "IconCheck"),
                 _ => (badge.Key, "", "IconInfo"),
             };

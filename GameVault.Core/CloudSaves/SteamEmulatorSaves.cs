@@ -207,7 +207,7 @@ namespace GameVault.Core.CloudSaves
         /// <summary>The game's Steam id, written in its emulator's settings (steam_emu.ini, steam_appid.txt...).</summary>
         public static string? AppIdOf(string installation) => AppIdOf(installation, Entries(installation));
 
-        private static string? AppIdOf(string installation, IReadOnlyList<string> entries)
+        internal static string? AppIdOf(string installation, IReadOnlyList<string> entries)
         {
             (string File, string? Key)[] sources =
             {

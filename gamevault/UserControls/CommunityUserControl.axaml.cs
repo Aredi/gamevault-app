@@ -340,7 +340,7 @@ namespace gamevault.UserControls
 
         /// <summary>The shown player's retro games, for the figures at the top of the profile.</summary>
         private List<RetroLibrary.Play> retroPlays = new();
-        /// <summary>The shown player's challenges of the week done, retro achievements and retro games at 100 %: their level and badges.</summary>
+        /// <summary>The shown player's challenges of the week done, achievements and games at 100 % (retro and cracked PC games): their level and badges.</summary>
         private (int Challenges, int Achievements, int Mastered) extras;
 
         private static string Time(int minutes) => (string)new gamevault.Converter.GameTimeConverter().Convert(minutes, typeof(string), null, System.Globalization.CultureInfo.CurrentCulture)!;
@@ -358,9 +358,12 @@ namespace gamevault.UserControls
             try { player = await RetroLibrary.PlayerOfAsync(userId); }
             catch (Exception ex) { Log.Ignored(ex); }
             int challenges = await CouchUserControl.ChallengesDoneAsync(userId);
+            // The cracked PC games' achievements count with the retro ones
+            PcAchievementsTotal pcAchievements = await PcAchievementsService.OfPlayerAsync(userId);
             if (generation != profileGeneration)
                 return;
-            extras = (challenges, player.Achievements.Values.Sum(g => g.Earned), player.Achievements.Values.Count(g => g.Total > 0 && g.Earned == g.Total));
+            extras = (challenges, player.Achievements.Values.Sum(g => g.Earned) + pcAchievements.Earned,
+                player.Achievements.Values.Count(g => g.Total > 0 && g.Earned == g.Total) + pcAchievements.Complete);
             var plays = player.Plays;
             // The figures at the top count them too (once the profile is shown: else it takes them when it is)
             retroPlays = plays;

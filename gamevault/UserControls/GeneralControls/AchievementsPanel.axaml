@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:gamevault.Localization"
+             xmlns:local="clr-namespace:gamevault.UserControls"
+             x:Class="gamevault.UserControls.AchievementsPanel" IsVisible="False">
+    <!-- A cracked PC game's achievements: this computer's, read from the crack, and the other players' counts -->
+    <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="sectionTitle" Text="{l:T 'Achievements'}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" x:Name="uiCount" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </Grid>
+        <ProgressBar x:Name="uiBar" Minimum="0" Maximum="1" Height="6" />
+        <ItemsControl x:Name="uiLatest">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Spacing="6" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:AchievementRow">
+                    <StackPanel Spacing="1" ToolTip.Tip="{Binding Description}">
+                        <TextBlock FontSize="13" FontWeight="SemiBold" Text="{Binding Name}" TextWrapping="Wrap" />
+                        <TextBlock Classes="muted" FontSize="12" Text="{Binding Detail}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock x:Name="uiNone" Classes="muted" FontSize="13" TextWrapping="Wrap" IsVisible="False" />
+        <ItemsControl x:Name="uiOthers">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Spacing="2" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:AchievementPlayerRow">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock FontSize="13" Text="{Binding Name}" />
+                        <TextBlock Grid.Column="1" Classes="muted" FontSize="12" Text="{Binding Count}" VerticalAlignment="Center" />
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

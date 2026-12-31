@@ -26,6 +26,7 @@ builder.Services.AddSingleton<ChallengeStore>();
 builder.Services.AddSingleton<RetroPresenceStore>();
 builder.Services.AddSingleton<PlayerStatusStore>();
 builder.Services.AddSingleton<SocialStore>();
+builder.Services.AddSingleton<PcAchievementStore>();
 builder.Services.AddSingleton<ResumeStore>();
 builder.Services.AddHttpClient<AdminCheck>(client =>
 {
@@ -60,6 +61,11 @@ builder.Services.AddHttpClient<ProtonDb>(client =>
 {
     client.BaseAddress = new Uri("https://www.protondb.com/");
     client.DefaultRequestHeaders.UserAgent.ParseAdd($"SanctuaryVault/{UploaderOptions.Version} (+https://github.com/Aredi/gamevault-app)");
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddHttpClient<SteamAchievements>(client =>
+{
+    client.BaseAddress = new Uri("https://api.steampowered.com/");
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 builder.Services.AddHttpClient<GameLogos>(client =>
@@ -102,6 +108,7 @@ app.MapChallengeEndpoints();
 app.MapSocialEndpoints();
 app.MapPcGameHelpEndpoints();
 app.MapYearRecapEndpoints();
+app.MapPcAchievementEndpoints();
 app.MapResumeEndpoints();
 app.Logger.LogInformation("GameVault Uploader {Version}: files in {Files}, profiles in {Profiles}, users checked by {Server}", UploaderOptions.Version, options.FilesDirectory, options.ProfilesDirectory, options.GameVaultUrl);
 _ = app.Services.GetRequiredService<ProfileStore>();// says at once whether profiles are kept

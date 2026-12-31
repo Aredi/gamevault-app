@@ -60,6 +60,12 @@ namespace gamevault.Helper
             Avalonia.Threading.Dispatcher.UIThread.Post(() => DiscordHelper.Instance.SyncGameWithDiscordPresence(gamesToCountUp, foundGames));
             // The other players see what is played
             ActivityService.Instance.SetPlaying(gamesToCountUp.Count > 0 ? gamesToCountUp[0] : null);
+            // The crack's achievements, while the game runs and once more when it closes
+            var looked = gamesToCountUp.Concat(lastRunning.Where(id => !gamesToCountUp.Contains(id))).ToList();
+            lastRunning = gamesToCountUp;
+            foreach (int id in looked)
+                if (foundGames.TryGetValue(id, out string? dir))
+                    await PcAchievementsService.CheckAsync(id, dir, TitleOf(dir));
             if (LoginManager.Instance.IsLoggedIn())
             {
                 try
@@ -100,6 +106,15 @@ namespace gamevault.Helper
                 try { await SaveGameHelper.Instance.BackupSaveGamesFromIds(gamesToCountUp); }
                 catch (Exception ex) { Log.Ignored(ex); }
             }
+        }
+        private List<int> lastRunning = new();
+
+        /// <summary>The game's title from its folder, "(12) Elden Ring".</summary>
+        internal static string TitleOf(string installation)
+        {
+            string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(installation));
+            int end = name.IndexOf(')');
+            return (end >= 0 ? name[(end + 1)..] : name).Trim();
         }
         /// <summary>The installed games by id, in their folder.</summary>
         private static Dictionary<int, string> InstalledFolders()

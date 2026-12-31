@@ -171,6 +171,20 @@ namespace GameVault.Uploader.Tests
         }
     }
 
+    /// <summary>Steam's achievements: Elden Ring (1245620) has two, a rare one; every other game none (403 with {}).</summary>
+    internal sealed class FakeSteam : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsolutePath.Contains("GetGlobalAchievementPercentagesForApp") && request.RequestUri.Query.Contains("gameid=1245620"))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"achievementpercentages":{"achievements":[{"name":"ACH_A","percent":"74.6"},{"name":"ACH_B","percent":"2.04"}]}}"""),
+                });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("{}") });
+        }
+    }
+
     /// <summary>ProtonDB's summaries: Elden Ring (1245620) is gold, every other game has no report.</summary>
     internal sealed class FakeProtonDb : HttpMessageHandler
     {
@@ -360,6 +374,7 @@ namespace GameVault.Uploader.Tests
         private readonly FakeZeroTier zeroTier = new();
         private readonly FakeWiki wiki = new();
         private readonly FakeProtonDb protonDb = new();
+        private readonly FakeSteam steam = new();
         private readonly FakeGameVault gameVault = new();
         private readonly FakeRequestsBot bot = new();
         private readonly FakeRomm romm = new();
@@ -379,6 +394,7 @@ namespace GameVault.Uploader.Tests
             File.WriteAllText(Path.Combine(saves, "users", "1", "games", "7", "1760300000000_cccc-3333.zip"), "admin's");
             AdminCheck.ClearCache();
             RommProxy.ClearCache();
+            SteamAchievements.ClearCache();
             factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
             {
                 host.UseSetting("GAMEVAULT_URL", "http://gamevault.test");
@@ -417,6 +433,7 @@ namespace GameVault.Uploader.Tests
                     services.AddHttpClient<ZeroTierController>().ConfigurePrimaryHttpMessageHandler(() => zeroTier);
                     services.AddHttpClient<PcGamingWiki>().ConfigurePrimaryHttpMessageHandler(() => wiki);
                     services.AddHttpClient<ProtonDb>().ConfigurePrimaryHttpMessageHandler(() => protonDb);
+                    services.AddHttpClient<SteamAchievements>().ConfigurePrimaryHttpMessageHandler(() => steam);
                 });
             });
         }
@@ -1893,6 +1910,36 @@ namespace GameVault.Uploader.Tests
             Assert.Equal("Peach", root.GetProperty("leaders")[0].GetProperty("username").GetString());
             Assert.Equal(HttpStatusCode.NotFound, (await Client("user").GetAsync($"/recap/{year + 1}")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await Client(null).GetAsync($"/recap/{year}")).StatusCode);
+        }
+
+        [Fact]
+        public async Task ACrackedGamesAchievements_AreCountedWithSteams_AndShownToTheOthers()
+        {
+            using JsonDocument steamList = JsonDocument.Parse(await Client("user").GetStringAsync("/steam/achievements/1245620"));
+            Assert.Equal(2, steamList.RootElement.GetProperty("total").GetInt32());
+            Assert.Equal(2.0, steamList.RootElement.GetProperty("achievements")[1].GetProperty("percent").GetDouble());
+            using JsonDocument none = JsonDocument.Parse(await Client("user").GetStringAsync("/steam/achievements/42"));
+            Assert.Equal(0, none.RootElement.GetProperty("total").GetInt32());
+
+            // The first time a game is told, nothing is new; then what was earned since
+            var first = await Client("user").PutAsJsonAsync("/pc-achievements/9/me", new { total = 2, earned = new[] { new { name = "ACH_A", displayName = "Premiers pas", at = (DateTime?)new DateTime(2026, 12, 1) } } });
+            Assert.Equal(0, JsonDocument.Parse(await first.Content.ReadAsStringAsync()).RootElement.GetProperty("fresh").GetInt32());
+            var second = await Client("user").PutAsJsonAsync("/pc-achievements/9/me", new
+            {
+                total = 2,
+                earned = new[] { new { name = "ACH_A", displayName = "Premiers pas", at = (DateTime?)new DateTime(2026, 12, 1) }, new { name = "ACH_B", displayName = "Rare", at = (DateTime?)new DateTime(2026, 12, 30) } },
+            });
+            Assert.Equal(1, JsonDocument.Parse(await second.Content.ReadAsStringAsync()).RootElement.GetProperty("fresh").GetInt32());
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Client(null).PutAsJsonAsync("/pc-achievements/9/me", new { earned = Array.Empty<object>() })).StatusCode);
+
+            using JsonDocument game = JsonDocument.Parse(await Client("admin").GetStringAsync("/pc-achievements/9"));
+            JsonElement row = Assert.Single(game.RootElement.EnumerateArray());
+            Assert.Equal("player", row.GetProperty("username").GetString());
+            Assert.Equal(2, row.GetProperty("earned").GetInt32());
+            Assert.Equal("Rare", row.GetProperty("last")[0].GetProperty("displayName").GetString());
+            using JsonDocument mine = JsonDocument.Parse(await Client("admin").GetStringAsync("/pc-achievements/players/2"));
+            Assert.Equal(2, mine.RootElement.GetProperty("earned").GetInt32());
+            Assert.Equal(1, mine.RootElement.GetProperty("complete").GetInt32());
         }
     }
 }

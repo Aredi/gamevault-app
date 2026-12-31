@@ -130,7 +130,7 @@ namespace gamevault.UserControls
 
         internal CouchLevel? Level { get; private set; }
 
-        /// <summary>The level, from the player's retro achievements and time (the service) and their time on the library's games.</summary>
+        /// <summary>The level, from the player's achievements (retro and cracked PC games) and time (the service) and their time on the library's games.</summary>
         internal async Task LoadLevelAsync()
         {
             try
@@ -143,6 +143,9 @@ namespace gamevault.UserControls
                     mastered = player.Achievements.Values.Count(g => g.Total > 0 && g.Earned == g.Total);
                     minutes += player.Plays.Sum(p => p.Minutes);
                     challenges = await ChallengesDoneAsync(user.ID);
+                    PcAchievementsTotal pc = await PcAchievementsService.OfPlayerAsync(user.ID);
+                    achievements += pc.Earned;
+                    mastered += pc.Complete;
                 }
                 ShowLevel(CouchLevel.Of(achievements, mastered, minutes, challenges));
             }
