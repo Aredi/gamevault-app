@@ -29,6 +29,7 @@ namespace gamevault.Helper
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate short ShortOfPtrInt(IntPtr device, int index);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int IntOfPtr(IntPtr value);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate IntPtr StringOfPtr(IntPtr value);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate IntPtr PtrOfPtr(IntPtr value);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int IntOfStrings([MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
 
         private IntPtr library;
@@ -45,6 +46,9 @@ namespace gamevault.Helper
         private readonly List<string> kinds = new();
         private IntOfPtr? typeOf;
         private StringOfPtr? nameOf;
+        // Its battery: the controller's joystick, then its power level (SDL 2.0.4 and later)
+        private PtrOfPtr? joystickOf;
+        private IntOfPtr? powerOf;
 
         /// <summary>The kind of the gamepad a button was last pressed on (none yet): the hints name its buttons.</summary>
         public string? LastUsed { get; private set; }
@@ -82,6 +86,12 @@ namespace gamevault.Helper
                 if (NativeLibrary.TryGetExport(library, "SDL_GameControllerGetType", out IntPtr type))
                     typeOf = Marshal.GetDelegateForFunctionPointer<IntOfPtr>(type);
                 nameOf = Function<StringOfPtr>("SDL_GameControllerName");
+                if (NativeLibrary.TryGetExport(library, "SDL_GameControllerGetJoystick", out IntPtr joystick)
+                    && NativeLibrary.TryGetExport(library, "SDL_JoystickCurrentPowerLevel", out IntPtr power))
+                {
+                    joystickOf = Marshal.GetDelegateForFunctionPointer<PtrOfPtr>(joystick);
+                    powerOf = Marshal.GetDelegateForFunctionPointer<IntOfPtr>(power);
+                }
             }
             catch (Exception ex)
             {
@@ -224,6 +234,45 @@ namespace gamevault.Helper
                 held |= down ? CouchButtons.Up : CouchButtons.Down;
             return held;
         }
+
+        /// <summary>
+        /// The gamepads' batteries, by a name that stays the same while they are plugged ("1:Xbox Wireless Controller").
+        /// SDL's when it sees gamepads, else XInput's (Windows): not both, they see the same Xbox gamepads.
+        /// </summary>
+        public List<(string Pad, string Name, PadPower Power)> Batteries()
+        {
+            var pads = new List<(string, string, PadPower)>();
+            try
+            {
+                if (library != IntPtr.Zero && joystickOf != null && powerOf != null)
+                    for (int c = 0; c < controllers.Count; c++)
+                    {
+                        string name = nameOf?.Invoke(controllers[c]) is IntPtr text && text != IntPtr.Zero ? Marshal.PtrToStringUTF8(text) ?? "" : "";
+                        IntPtr joystick = joystickOf(controllers[c]);
+                        pads.Add(($"{c + 1}:{name}", name, joystick == IntPtr.Zero ? PadPower.Unknown : CouchBattery.FromSdl(powerOf(joystick))));
+                    }
+                if (pads.Count == 0 && xinput)
+                    for (uint i = 0; i < 4; i++)
+                        if (plugged[i] && XInputGetBatteryInformation(i, 0, out XInputBattery battery) == 0)
+                            pads.Add(($"x{i + 1}", $"Xbox {i + 1}", CouchBattery.FromXInput(battery.Type, battery.Level)));
+            }
+            catch (Exception ex)
+            {
+                // An XInput without batteries (Windows 7's 9.1.0): none shown
+                Log.Ignored(ex);
+            }
+            return pads;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct XInputBattery
+        {
+            public byte Type;
+            public byte Level;
+        }
+
+        [DllImport("xinput1_4.dll", EntryPoint = "XInputGetBatteryInformation")]
+        private static extern uint XInputGetBatteryInformation(uint index, byte deviceType, out XInputBattery battery);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct XInputState

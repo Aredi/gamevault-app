@@ -941,6 +941,9 @@ namespace gamevault.UserControls
         {
             RefreshDownloads();
             ShowOverlayStatus();
+            // Every 30 seconds, at once when the mode opens
+            if (refreshesMore % 60 == 0)
+                ShowBatteries();
             bool front = TopLevel.GetTopLevel(this) is Window { IsActive: true };
             if (front && !ActivityService.Instance.IsPlayingHere)
                 CheckIdle(idle.Elapsed);

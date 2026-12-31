@@ -377,6 +377,8 @@
                         <Border x:Name="uiUnreadPill" Background="{DynamicResource Brush.Accent}" CornerRadius="16" Padding="14,5" VerticalAlignment="Center" IsVisible="False">
                             <TextBlock x:Name="uiUnread" FontSize="16" FontWeight="Bold" />
                         </Border>
+                        <!-- The wireless gamepads' batteries -->
+                        <StackPanel x:Name="uiBatteries" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="False" />
                         <TextBlock x:Name="uiClock" FontSize="30" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
                 </Grid>

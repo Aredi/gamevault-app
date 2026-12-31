@@ -737,6 +737,8 @@
   "{0} was not installed by SanctuaryVault and is left untouched.": "{0} n'a pas été installé par SanctuaryVault, il n'est pas modifié.",
   "{0} {1} installed": "{0} {1} installé",
   "{0}/{1} (unofficial fork)": "{0}/{1} (fork non officiel)",
+  "{0}: battery almost empty, plug it in": "{0} : batterie presque vide, branchez-la",
+  "{0}: battery low": "{0} : batterie faible",
   "{0}: {1}": "{0} : {1}",
   "{}{0:HH:mm:ss dd.MM.yyyy}": "{}{0:HH:mm:ss dd/MM/yyyy}",
   "{}{0:HH:mm} h": "{}{0:HH:mm} h",
