@@ -121,5 +121,32 @@ namespace GameVault.Core.Tests
             Assert.Throws<InvalidDataException>(() => PcMods.Install(Game, Mod, ("", "gamevault-mods"), 1, 1, "Bad"));
             Assert.Equal("game:Data/a.dds", Text("Data/a.dds"));
         }
-    }
+    
+        [Fact]
+        public void BepInExsPack_GoesBesideTheProgram_AndAThunderstoreMod_InItsOwnPluginsFolder()
+        {
+            Put(Game, "Valheim/valheim.exe", "Valheim/valheim_Data/level0");
+            string pack = Path.Combine(root, "pack"), plugin = Path.Combine(root, "plugin");
+            Put(pack, "manifest.json", "icon.png", "BepInExPack_Valheim/winhttp.dll", "BepInExPack_Valheim/doorstop_config.ini", "BepInExPack_Valheim/BepInEx/core/BepInEx.dll");
+            Put(plugin, "manifest.json", "plugins/ConfigManager.dll", "config/cm.cfg", "README.md");
+
+            var packPlaces = PcMods.PlaceBepInEx(pack, "denikson-BepInExPack_Valheim", "Valheim");
+            Assert.Equal(("BepInExPack_Valheim", "Valheim"), Assert.Single(packPlaces));
+            PcMods.Install(Game, pack, packPlaces, new PcMod { Source = "thunderstore", Key = "denikson-BepInExPack_Valheim", Name = "BepInExPack", Version = "5.4.2333" });
+            PcMods.Install(Game, plugin, PcMods.PlaceBepInEx(plugin, "Azumatt-ConfigManager", "Valheim"), new PcMod { Source = "thunderstore", Key = "Azumatt-ConfigManager", Name = "ConfigManager" });
+
+            Assert.True(File.Exists(Path.Combine(Game, "Valheim/winhttp.dll")));
+            Assert.True(File.Exists(Path.Combine(Game, "Valheim/BepInEx/core/BepInEx.dll")));
+            Assert.False(File.Exists(Path.Combine(Game, "Valheim/icon.png")));
+            Assert.True(File.Exists(Path.Combine(Game, "Valheim/BepInEx/plugins/Azumatt-ConfigManager/ConfigManager.dll")));
+            Assert.True(File.Exists(Path.Combine(Game, "Valheim/BepInEx/config/cm.cfg")));
+            Assert.True(File.Exists(Path.Combine(Game, "Valheim/BepInEx/plugins/Azumatt-ConfigManager/manifest.json")));
+            Assert.Equal(new[] { "thunderstore-denikson-BepInExPack_Valheim", "thunderstore-Azumatt-ConfigManager" }, PcMods.Installed(Game).Select(m => m.Id));
+
+            PcMods.Remove(Game, "thunderstore-Azumatt-ConfigManager");
+            Assert.False(Directory.Exists(Path.Combine(Game, "Valheim/BepInEx/plugins/Azumatt-ConfigManager")));
+            Assert.True(File.Exists(Path.Combine(Game, "Valheim/BepInEx/core/BepInEx.dll")));
+            Assert.Throws<InvalidDataException>(() => PcMods.Install(Game, plugin, new[] { ("", "") }, new PcMod { Source = "nexus", Key = "../x" }));
+        }
+}
 }

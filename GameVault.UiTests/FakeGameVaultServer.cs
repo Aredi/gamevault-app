@@ -213,6 +213,9 @@ namespace GameVault.UiTests
         public ConcurrentQueue<string> GameBananaDownloads { get; } = new();
         /// <summary>Real mods' names and pictures in the list, for the screenshots.</summary>
         public bool GameBananaShowcase { get; set; }
+        /// <summary>Thunderstore (Url + "/ts") and Nexus Mods (Url + "/nx"): the downloads asked, and Nexus Mods' file.</summary>
+        public ConcurrentQueue<string> ModSiteDownloads { get; } = new();
+        public byte[] NexusZip { get; set; } = Zip(("Better Sky/Data/Textures/sky.dds", "nexus sky"));
         public ConcurrentDictionary<string, int> RetroMinutes { get; } = new();
         /// <summary>The service can not take the plays (offline); each play sent waits the next of these delays first.</summary>
         public bool RetroPlaysFail { get; set; }
@@ -1074,6 +1077,91 @@ namespace GameVault.UiTests
                     response.ContentType = "application/zip";
                     response.ContentLength64 = GameBananaZip.Length;
                     await response.OutputStream.WriteAsync(GameBananaZip);
+                }
+                // Thunderstore (ThunderstoreSource.Api = Url + "/ts"): Valheim, a mod that needs BepInEx's pack
+                else if (path == "/ts/api/experimental/community/")
+                    await Json(response, new { results = new[] { new { identifier = "valheim", name = "Valheim" } }, pagination = new { next_link = (string?)null } });
+                else if (path == "/ts/api/cyberstorm/listing/valheim/")
+                    await Json(response, new
+                    {
+                        next = (string?)null,
+                        results = new object[]
+                        {
+                            new { @namespace = "Azumatt", name = "Config_Manager", download_count = 1_234_567L, size = 100L, categories = new[] { new { name = "Tools" } } },
+                            new { @namespace = "denikson", name = "BepInExPack_Valheim", download_count = 7_000_000L, size = 700L, categories = new[] { new { name = "Libraries" } } },
+                            new { @namespace = "Old", name = "Gone", is_deprecated = true, categories = Array.Empty<object>() },
+                        },
+                    });
+                else if ((match = Regex.Match(path, @"^/ts/api/experimental/package/(Azumatt/Config_Manager|denikson/BepInExPack_Valheim)/$")).Success)
+                {
+                    bool pack = match.Groups[1].Value.StartsWith("denikson");
+                    string packageVersion = pack ? "5.4.2333" : "1.2.0";
+                    await Json(response, new
+                    {
+                        @namespace = pack ? "denikson" : "Azumatt",
+                        name = pack ? "BepInExPack_Valheim" : "Config_Manager",
+                        latest = new
+                        {
+                            version_number = packageVersion,
+                            description = pack ? "BepInEx pack" : "Configure your mods in the game",
+                            download_url = $"{Url}/ts/package/download/{match.Groups[1].Value}/{packageVersion}/",
+                            dependencies = pack ? Array.Empty<string>() : new[] { "denikson-BepInExPack_Valheim-5.4.2333" },
+                        },
+                    });
+                }
+                else if (path.StartsWith("/ts/package/download/"))
+                {
+                    ModSiteDownloads.Enqueue(path);
+                    byte[] zip = path.Contains("BepInExPack")
+                        ? Zip(("manifest.json", "{}"), ("icon.png", "png"), ("BepInExPack_Valheim/winhttp.dll", "loader"), ("BepInExPack_Valheim/BepInEx/core/BepInEx.dll", "core"))
+                        : Zip(("manifest.json", "{}"), ("plugins/ConfigurationManager.dll", "cm"), ("config/cm.cfg", "cfg"));
+                    response.ContentType = "application/zip";
+                    response.ContentLength64 = zip.Length;
+                    await response.OutputStream.WriteAsync(zip);
+                }
+                // Nexus Mods (NexusSource.Api = Url + "/nx"): Skyrim SE, one mod; keys "premium-key" and "free-key"
+                else if (path == "/nx/v2/graphql" && request.HttpMethod == "POST")
+                {
+                    string query = await new StreamReader(request.InputStream).ReadToEndAsync();
+                    if (query.Contains("games("))
+                        await Json(response, new { data = new { games = new { nodes = new[] { new { id = 1704, name = "Skyrim Special Edition", domainName = "skyrimspecialedition" }, new { id = 110, name = "Skyrim", domainName = "skyrim" } } } } });
+                    else if (query.Contains("modFiles("))
+                        await Json(response, new
+                        {
+                            data = new
+                            {
+                                mod = new { name = "Better Sky", summary = "A [b]better[/b] sky<br />" },
+                                modFiles = new object[]
+                                {
+                                    new { fileId = 554, name = "Better Sky", version = "1.0", category = "OLD_VERSION", sizeInBytes = "10", date = 100L, description = "old" },
+                                    new { fileId = 555, name = "Better Sky", version = "2.0", category = "MAIN", sizeInBytes = "10", date = 200L, description = "main" },
+                                },
+                            },
+                        });
+                    else
+                        await Json(response, new { data = new { mods = new { totalCount = 1, nodes = new[] { new { modId = 266, name = "Better Sky", downloads = 12_345L, thumbnailUrl = (string?)null, modCategory = new { name = "Visuals" } } } } } });
+                }
+                else if (path == "/nx/v1/users/validate.json")
+                {
+                    string? key = request.Headers["apikey"];
+                    if (key is "premium-key" or "free-key")
+                        await Json(response, new { name = "player", is_premium = key == "premium-key" });
+                    else
+                        response.StatusCode = 401;
+                }
+                else if (path == "/nx/v1/games/skyrimspecialedition/mods/266/files/555/download_link.json")
+                {
+                    ModSiteDownloads.Enqueue(request.Url.PathAndQuery);
+                    if (request.Headers["apikey"] == "premium-key" || (request.Headers["apikey"] == "free-key" && request.QueryString["key"] == "link-key"))
+                        await Json(response, new[] { new { name = "CDN", URI = $"{Url}/nx/cdn/555.zip" } });
+                    else
+                        response.StatusCode = 403;
+                }
+                else if (path == "/nx/cdn/555.zip")
+                {
+                    response.ContentType = "application/zip";
+                    response.ContentLength64 = NexusZip.Length;
+                    await response.OutputStream.WriteAsync(NexusZip);
                 }
                 else if (Regex.IsMatch(path, @"^/recap/\d{4}$") && request.HttpMethod == "GET")
                 {

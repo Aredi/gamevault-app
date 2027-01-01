@@ -108,6 +108,7 @@ namespace gamevault.Models
         //RetroAchievements (profileconfig): the account's name and token, never its password
         RetroAchievementsUser,
         RetroAchievementsToken,
+        NexusApiKey,
         //Each Switch game set up with its best known settings before it starts (profileconfig): "0" off, else on
         SwitchPresets,
         //Retro consoles shown with the CRT look (profileconfig): "nes,snes"

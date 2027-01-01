@@ -18,12 +18,14 @@ namespace gamevault.UserControls
     {
         public string Name => Mod.Name;
         public string Detail => Loc.F("Installed on {0}", Mod.At.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.CurrentCulture))
-            + " · " + (Mod.Files.Count == 1 ? Loc.T("1 file") : Loc.F("{0} files", Mod.Files.Count));
+            + " · " + (Mod.Files.Count == 1 ? Loc.T("1 file") : Loc.F("{0} files", Mod.Files.Count))
+            + " · " + (Mod.Source switch { "thunderstore" => "Thunderstore", "nexus" => "Nexus Mods", _ => "GameBanana" })
+            + (Mod.Version is { Length: > 0 } version ? " · " + version : "");
     }
 
     /// <summary>
     /// A PC game's mods on its page, when it is installed here: the ones put by SanctuaryVault, taken away in one
-    /// click (the game's files they replaced come back), more found on GameBanana. Nothing changes while the game runs.
+    /// click (the game's files they replaced come back), more found on GameBanana, Thunderstore or Nexus Mods. Nothing changes while the game runs.
     /// </summary>
     public partial class PcModsPanel : UserControl
     {
@@ -89,7 +91,7 @@ namespace gamevault.UserControls
                 return;
             if (!await DialogService.ConfirmAsync(Loc.F("Remove {0}? Its files leave the game's folder and the game's own files it replaced come back.", row.Name)))
                 return;
-            try { PcModsService.Remove(game, installation, row.Mod.ModId); }
+            try { PcModsService.Remove(game, installation, row.Mod.Id); }
             catch (Exception ex)
             {
                 Log.Ignored(ex);

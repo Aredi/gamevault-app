@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using GameVault.Core;
@@ -24,10 +25,13 @@ namespace gamevault.UserControls
         public abstract string? Version { get; }
         /// <summary>The game runs: its mods do not change now.</summary>
         public abstract bool Busy { get; }
-        public abstract IEnumerable<int> InstalledIds();
-        public abstract Task InstallAsync(GameBananaModPage mod, GameBananaFile file, IProgress<double> progress, CancellationToken ct);
+        /// <summary>The sites its mods come from, the first shown first.</summary>
+        public virtual IReadOnlyList<ModSource> Sources() => new ModSource[] { new GameBananaSource() };
+        /// <summary>The site's mods installed, as the site names them.</summary>
+        public abstract IEnumerable<string> InstalledIds(ModSource source);
+        public abstract Task InstallAsync(ModSource source, ModDetail mod, ModFileItem file, IProgress<double> progress, CancellationToken ct);
         /// <summary>A file made for another mod manager, which may not work.</summary>
-        public virtual bool ForAnotherManager(GameBananaFile file) => false;
+        public virtual bool ForAnotherManager(ModFileItem file) => false;
     }
 
     internal sealed class SwitchModTarget(RetroGame game) : ModTarget
@@ -35,10 +39,10 @@ namespace gamevault.UserControls
         public override string Name => game.Name;
         public override string? Version => SwitchModsService.VersionOf(game);
         public override bool Busy => game.Busy;
-        public override IEnumerable<int> InstalledIds() => SwitchModsService.Installed(game).Select(m => m.ModId).OfType<int>();
-        public override Task InstallAsync(GameBananaModPage mod, GameBananaFile file, IProgress<double> progress, CancellationToken ct) =>
-            SwitchModsService.InstallAsync(game, mod, file, progress, ct);
-        public override bool ForAnotherManager(GameBananaFile file) => SwitchMods.NeedsAnotherManager(file.AsModFile);
+        public override IEnumerable<string> InstalledIds(ModSource source) => SwitchModsService.Installed(game).Select(m => m.ModId).OfType<int>().Select(id => id.ToString());
+        public override Task InstallAsync(ModSource source, ModDetail mod, ModFileItem file, IProgress<double> progress, CancellationToken ct) =>
+            SwitchModsService.InstallAsync(game, (GameBananaModPage)mod.Raw!, (GameBananaFile)file.Raw!, progress, ct);
+        public override bool ForAnotherManager(ModFileItem file) => file.Raw is GameBananaFile own && SwitchMods.NeedsAnotherManager(own.AsModFile);
     }
 
     internal sealed class PcModTarget(Models.Game game, string installation) : ModTarget
@@ -46,24 +50,31 @@ namespace gamevault.UserControls
         public override string Name => game.Title ?? "";
         public override string? Version => InstalledGameState.Read(installation).Version;
         public override bool Busy => GameTimeTracker.IsRunning(game.ID, installation);
-        public override IEnumerable<int> InstalledIds() => PcModsService.Installed(installation).Select(m => m.ModId);
-        public override Task InstallAsync(GameBananaModPage mod, GameBananaFile file, IProgress<double> progress, CancellationToken ct) =>
-            PcModsService.InstallAsync(game, installation, mod, file, progress, ct);
+        public override IReadOnlyList<ModSource> Sources() => new ModSource[] { new GameBananaSource(), new ThunderstoreSource(), new NexusSource() };
+        public override IEnumerable<string> InstalledIds(ModSource source) => PcModsService.Installed(installation).Where(m => m.Source == source.Id).Select(source.KeyOf);
+        public override Task InstallAsync(ModSource source, ModDetail mod, ModFileItem file, IProgress<double> progress, CancellationToken ct) =>
+            PcModsService.InstallAsync(game, installation, source, mod, file, progress, ct);
     }
 
     /// <summary>
-    /// A game's mods on GameBanana, the most downloaded first, or found by words; a mod's file for the game's
-    /// version chosen, installed in one click.
+    /// A game's mods on GameBanana (and, for a PC game, Thunderstore and Nexus Mods), the most downloaded first, or
+    /// found by words; a mod's file for the game's version chosen, installed in one click.
     /// </summary>
     public partial class ModsPopup : UserControl
     {
         private readonly ModTarget game;
+        private readonly IReadOnlyList<ModSource> sources;
         private readonly CancellationTokenSource closing = new();
         private readonly DispatcherTimer searchTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
-        private readonly List<GameBananaMod> mods = new();
-        private int? gameId;
+        private readonly List<ModItem> mods = new();
+        private ModSource source;
         private int page = 1, listing, showing;
-        private GameBananaModPage? shown;
+        private ModDetail? shown;
+        /// <summary>What installs a Nexus Mods file once its "Slow download" link comes.</summary>
+        private Func<NexusLink, Task>? expecting;
+        /// <summary>Not the browser nor the PC's links in the tests.</summary>
+        internal static Action<string> OpenPage = PlatformInfo.OpenUrl;
+        internal static Func<bool> TakeNexusLinks = PipeServiceHandler.RegisterNexusLinks;
 
         public ModsPopup() : this(new RetroGame()) { }
 
@@ -73,7 +84,18 @@ namespace gamevault.UserControls
         {
             InitializeComponent();
             this.game = game;
+            sources = game.Sources();
+            source = sources[0];
             uiTitle.Text = Loc.F("Mods for {0}", game.Name);
+            uiSources.IsVisible = sources.Count > 1;
+            foreach (ModSource each in sources)
+            {
+                var chip = new ToggleButton { Content = each.Name, Tag = each, Margin = new Avalonia.Thickness(0, 0, 8, 0) };
+                chip.Classes.Add("chip");
+                chip.Click += async (_, _) => await ChooseAsync(each);
+                uiSources.Children.Add(chip);
+            }
+            ShowSource();
             searchTimer.Tick += async (_, _) =>
             {
                 searchTimer.Stop();
@@ -86,40 +108,67 @@ namespace gamevault.UserControls
             };
             uiList.SelectionChanged += async (_, _) =>
             {
-                if (uiList.SelectedItem is GameBananaMod mod)
+                if (uiList.SelectedItem is ModItem mod)
                     await ShowAsync(mod);
             };
             uiFiles.SelectionChanged += (_, _) => DescribeFile();
             AttachedToVisualTree += async (_, _) => await ListAsync(reset: true);
-            DetachedFromVisualTree += (_, _) => closing.Cancel();
+            DetachedFromVisualTree += (_, _) =>
+            {
+                closing.Cancel();
+                if (expecting != null)
+                    NexusSource.StopExpecting(expecting);
+            };
+        }
+
+        private void ShowSource()
+        {
+            foreach (ToggleButton chip in uiSources.Children.OfType<ToggleButton>())
+                chip.IsChecked = chip.Tag == source;
+            uiNotice.Text = Loc.F("These mods come from {0}: players made them, SanctuaryVault did not test them. If the game no longer starts, turn the mod off or remove it on the game page.", source.Name);
+            uiPage.Content = Loc.F("See it on {0}", source.Name);
+        }
+
+        /// <summary>Another site's mods for the game.</summary>
+        internal async Task ChooseAsync(ModSource chosen)
+        {
+            source = chosen;
+            ShowSource();
+            shown = null;
+            uiDetail.IsVisible = false;
+            uiHint.IsVisible = true;
+            uiHint.Text = Loc.T("Choose a mod in the list.");
+            await ListAsync(reset: true);
         }
 
         /// <summary>The game's mods, a page more or from the first.</summary>
         internal async Task ListAsync(bool reset)
         {
             int mine = ++listing;
+            ModSource from = source;
             if (reset)
             {
                 page = 1;
                 mods.Clear();
+                uiList.ItemsSource = null;
             }
             uiMore.IsVisible = false;
             try
             {
-                gameId ??= await GameBanana.FindGameAsync(game.Name);
+                bool known = await from.FindGameAsync(game.Name);
                 if (mine != listing)
                     return;
-                if (gameId is not int id)
+                if (!known)
                 {
-                    uiHint.Text = Loc.T("GameBanana has no mods for this game.");
+                    uiHint.Text = Loc.F("{0} has no mods for this game.", from.Name);
                     uiList.ItemsSource = null;
                     return;
                 }
-                var (found, more) = await GameBanana.ModsAsync(id, uiSearch.Text, page);
+                var (found, more) = await from.ModsAsync(uiSearch.Text, page);
                 if (mine != listing)
                     return;
-                var installed = game.InstalledIds().ToHashSet();
-                foreach (GameBananaMod mod in found.Where(f => mods.All(m => m.Id != f.Id)))
+                var installed = game.InstalledIds(from).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (ModItem mod in found.Where(f => mods.All(m => m.Id != f.Id)))
                 {
                     mod.Installed = installed.Contains(mod.Id);
                     mods.Add(mod);
@@ -133,7 +182,7 @@ namespace gamevault.UserControls
             {
                 Log.Ignored(ex);
                 if (mine == listing)
-                    uiHint.Text = Loc.T("GameBanana could not be reached. Try again later.");
+                    uiHint.Text = Loc.F("{0} could not be reached. Try again later.", from.Name);
             }
         }
 
@@ -144,32 +193,32 @@ namespace gamevault.UserControls
         }
 
         /// <summary>A mod's description and its files, the one for the game's version chosen.</summary>
-        internal async Task ShowAsync(GameBananaMod mod)
+        internal async Task ShowAsync(ModItem mod)
         {
             int mine = ++showing;
+            ModSource from = source;
             uiHint.IsVisible = false;
             uiDetail.IsVisible = true;
+            uiNexusKey.IsVisible = false;
             uiName.Text = mod.Name;
             uiDescription.Text = "";
             uiFiles.ItemsSource = null;
             uiFileNote.Text = "";
             uiStatus.Text = Loc.T("Loading...");
             uiInstall.IsEnabled = false;
+            shown = null;
             try
             {
-                GameBananaModPage? page = await GameBanana.ModAsync(mod.Id);
+                ModDetail? page = await from.ModAsync(mod);
                 if (mine != showing)
                     return;
                 shown = page;
                 uiDescription.Text = page?.Description ?? "";
                 var files = page?.Files ?? new();
                 uiFiles.ItemsSource = files;
-                uiStatus.Text = files.Count == 0 ? Loc.T("No file of this mod can be installed (none passed GameBanana's antivirus).") : "";
+                uiStatus.Text = files.Count == 0 ? from.NoFile : "";
                 if (files.Count > 0)
-                {
-                    int best = SwitchMods.BestFile(files.Select(f => f.AsModFile).ToList(), game.Version)!.Id;
-                    uiFiles.SelectedItem = files.First(f => f.Id == best);
-                }
+                    uiFiles.SelectedItem = files[SwitchMods.BestFile(files.Select((f, i) => f.AsModFile(i)).ToList(), game.Version)!.Id];
                 uiInstall.Content = Loc.T(mod.Installed ? "Install again" : "Install");
                 uiInstall.IsEnabled = Installable;
                 if (game.Busy)
@@ -179,20 +228,20 @@ namespace gamevault.UserControls
             {
                 Log.Ignored(ex);
                 if (mine == showing)
-                    uiStatus.Text = Loc.T("GameBanana could not be reached. Try again later.");
+                    uiStatus.Text = Loc.F("{0} could not be reached. Try again later.", from.Name);
             }
         }
 
         private void DescribeFile()
         {
-            if (uiFiles.SelectedItem is not GameBananaFile file)
+            if (uiFiles.SelectedItem is not ModFileItem file)
             {
                 uiFileNote.Text = "";
                 return;
             }
             string? version = game.Version;
             uiInstall.IsEnabled = Installable;
-            if (SwitchMods.MadeForAnother(file.AsModFile, version) is string other)
+            if (SwitchMods.MadeForAnother(file.AsModFile(0), version) is string other)
             {
                 uiFileNote.Text = Loc.F("This file is made for version {0} of the game and yours is in {1}: the game would no longer start. Look on the mod's page for a file for {1}.", other, version!);
                 return;
@@ -208,27 +257,90 @@ namespace gamevault.UserControls
         }
 
         /// <summary>A file chosen, the game closed, and the file not made for another version of the game.</summary>
-        private bool Installable => shown != null && uiFiles.SelectedItem is GameBananaFile file && !game.Busy
-            && SwitchMods.MadeForAnother(file.AsModFile, game.Version) == null;
+        private bool Installable => shown != null && uiFiles.SelectedItem is ModFileItem file && !game.Busy
+            && SwitchMods.MadeForAnother(file.AsModFile(0), game.Version) == null;
 
         private async void Install_Click(object? sender, RoutedEventArgs e) => await InstallAsync();
 
         internal async Task InstallAsync()
         {
-            if (!Installable || uiFiles.SelectedItem is not GameBananaFile file)
+            if (!Installable || uiFiles.SelectedItem is not ModFileItem file || shown == null)
                 return;
+            if (source is NexusSource nexus)
+            {
+                if (NexusSource.ApiKey.Length == 0)
+                {
+                    uiNexusKey.IsVisible = true;
+                    uiStatus.Text = "";
+                    return;
+                }
+                try
+                {
+                    if (!await NexusSource.IsPremiumAsync())
+                    {
+                        WaitForNexus(nexus, shown, file);
+                        return;
+                    }
+                }
+                catch (UnauthorizedAccessException refused)
+                {
+                    uiNexusKey.IsVisible = true;
+                    uiStatus.Text = refused.Message;
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Log.Ignored(ex);
+                    uiStatus.Text = Loc.F("{0} could not be reached. Try again later.", source.Name);
+                    return;
+                }
+            }
+            await InstallFileAsync(source, shown, file);
+        }
+
+        /// <summary>
+        /// A free Nexus Mods account: the file's page opened, its "Slow download" gives the link that installs it. The
+        /// browser hands "nxm://" links to SanctuaryVault from now on (as it does to Vortex).
+        /// </summary>
+        private void WaitForNexus(NexusSource nexus, ModDetail mod, ModFileItem file)
+        {
+            if (!TakeNexusLinks())
+            {
+                uiStatus.Text = Loc.T("Nexus Mods gives a file in one click to its Premium members only: download it from its page.");
+                OpenPage(nexus.FilePage(mod, file));
+                return;
+            }
+            if (expecting != null)
+                NexusSource.StopExpecting(expecting);
+            expecting = link => InstallFileAsync(nexus, mod, new ModFileItem
+            {
+                Id = link.FileId.ToString(),
+                Name = mod.Files.FirstOrDefault(f => f.Id == link.FileId.ToString())?.Name ?? file.Name,
+                Raw = link,
+            });
+            NexusSource.Expect(nexus.Domain!, int.Parse(mod.Id), expecting);
+            OpenPage(nexus.FilePage(mod, file));
+            uiStatus.Text = Loc.T("On the Nexus Mods page, click \"Slow download\": the mod then installs by itself.");
+        }
+
+        internal async Task InstallFileAsync(ModSource from, ModDetail mod, ModFileItem file)
+        {
             uiInstall.IsEnabled = uiFiles.IsEnabled = false;
             uiProgress.IsVisible = true;
             uiProgress.Value = 0;
             uiStatus.Text = Loc.T("Downloading...");
             try
             {
-                await game.InstallAsync(shown, file, new Progress<double>(p => uiProgress.Value = p), closing.Token);
+                await game.InstallAsync(from, mod, file, new Progress<double>(p => uiProgress.Value = p), closing.Token);
                 uiStatus.Text = Loc.T("Installed: it is on the next time the game starts.");
-                foreach (GameBananaMod mod in mods.Where(m => m.Id == shown.Id))
-                    mod.Installed = true;
-                uiList.ItemsSource = mods.ToList();
-                MainWindowViewModel.Instance.AppBarText = Loc.F("{0} installed for {1}", shown.Name, game.Name);
+                var installed = game.InstalledIds(from).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (from == source)
+                {
+                    foreach (ModItem item in mods)
+                        item.Installed = installed.Contains(item.Id);
+                    uiList.ItemsSource = mods.ToList();
+                }
+                MainWindowViewModel.Instance.AppBarText = Loc.F("{0} installed for {1}", mod.Name, game.Name);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
@@ -243,6 +355,34 @@ namespace gamevault.UserControls
                 uiInstall.IsEnabled = Installable;
             }
         }
+
+        private async void NexusKey_Click(object? sender, RoutedEventArgs e) => await SaveNexusKeyAsync();
+
+        internal async Task SaveNexusKeyAsync()
+        {
+            string key = uiNexusKeyBox.Text ?? "";
+            if (key.Trim().Length == 0)
+                return;
+            try
+            {
+                if (await NexusSource.SetKeyAsync(key) is string problem)
+                {
+                    uiStatus.Text = problem;
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Ignored(ex);
+                uiStatus.Text = Loc.F("{0} could not be reached. Try again later.", "Nexus Mods");
+                return;
+            }
+            uiNexusKeyBox.Text = "";
+            uiNexusKey.IsVisible = false;
+            await InstallAsync();
+        }
+
+        private void NexusKeyPage_Click(object? sender, RoutedEventArgs e) => PlatformInfo.OpenUrl(NexusSource.KeyPage);
 
         private void Page_Click(object? sender, RoutedEventArgs e)
         {

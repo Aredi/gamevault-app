@@ -74,20 +74,20 @@ namespace GameVault.UiTests
                 await popup.ListAsync(reset: true);
                 var list = popup.FindControl<ListBox>("uiList")!;
                 // Not the adult one
-                GameBananaMod mod = Assert.Single((IEnumerable<GameBananaMod>)list.ItemsSource!, m => m.Id == 7);
-                Assert.DoesNotContain((IEnumerable<GameBananaMod>)list.ItemsSource!, m => m.HasContentRatings);
+                ModItem mod = Assert.Single((IEnumerable<ModItem>)list.ItemsSource!, m => m.Id == "7");
+                Assert.DoesNotContain((IEnumerable<ModItem>)list.ItemsSource!, m => m.Id == "8");
                 list.SelectedItem = mod;
                 await popup.ShowAsync(mod);
                 var files = popup.FindControl<ComboBox>("uiFiles")!;
                 // Not the one the antivirus refused; the one for the game's version chosen, though older
-                Assert.Equal(new[] { 70, 71 }, ((IEnumerable<GameBananaFile>)files.ItemsSource!).Select(f => f.Id));
-                Assert.Equal(71, ((GameBananaFile)files.SelectedItem!).Id);
+                Assert.Equal(new[] { "70", "71" }, ((IEnumerable<ModFileItem>)files.ItemsSource!).Select(f => f.Id));
+                Assert.Equal("71", ((ModFileItem)files.SelectedItem!).Id);
                 Assert.Contains("1.1.0", popup.FindControl<TextBlock>("uiFileNote")!.Text);
                 // The file for the game's 1.0.0: not installed on its 1.1.0, it would not start
-                files.SelectedItem = ((IEnumerable<GameBananaFile>)files.ItemsSource!).Single(f => f.Id == 70);
+                files.SelectedItem = ((IEnumerable<ModFileItem>)files.ItemsSource!).Single(f => f.Id == "70");
                 Assert.False(popup.FindControl<Button>("uiInstall")!.IsEnabled);
                 Assert.Contains("1.0.0", popup.FindControl<TextBlock>("uiFileNote")!.Text);
-                files.SelectedItem = ((IEnumerable<GameBananaFile>)files.ItemsSource!).Single(f => f.Id == 71);
+                files.SelectedItem = ((IEnumerable<ModFileItem>)files.ItemsSource!).Single(f => f.Id == "71");
                 Assert.True(popup.FindControl<Button>("uiInstall")!.IsEnabled);
                 await Shot(window, "1-find");
 
@@ -98,10 +98,10 @@ namespace GameVault.UiTests
                 Assert.Equal("cool", File.ReadAllText(Path.Combine(on, "romfs", "cool.txt")));
                 Assert.True(File.Exists(Path.Combine(on, "exefs", "main.npdm")));
                 Assert.False(Directory.Exists(Path.Combine(layout.UserDirectory, "load-tmp")) && Directory.EnumerateFileSystemEntries(Path.Combine(layout.UserDirectory, "load-tmp")).Any());
-                Assert.True(((IEnumerable<GameBananaMod>)list.ItemsSource!).Single(m => m.Id == 7).Installed);
+                Assert.True(((IEnumerable<ModItem>)list.ItemsSource!).Single(m => m.Id == "7").Installed);
                 if (Shots != null)
                 {
-                    list.SelectedItem = ((IEnumerable<GameBananaMod>)list.ItemsSource!).Single(m => m.Id == 7);
+                    list.SelectedItem = ((IEnumerable<ModItem>)list.ItemsSource!).Single(m => m.Id == "7");
                     await TestSession.WaitUntil(() => popup.FindControl<Button>("uiInstall")!.IsEnabled, TimeSpan.FromSeconds(5), "the mod shown again");
                     popup.FindControl<TextBlock>("uiStatus")!.Text = gamevault.Localization.Loc.T("Installed: it is on the next time the game starts.");
                     await Shot(window, "2-installed");

@@ -46,6 +46,11 @@ namespace gamevault
             if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") == null)
                 Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required");
 
+            // A Nexus Mods file's "Slow download": for the SanctuaryVault that runs, not options to read
+            string? nexusLink = args.FirstOrDefault(a => a.StartsWith("nxm://", StringComparison.OrdinalIgnoreCase));
+            if (nexusLink != null)
+                args = args.Where(a => a != nexusLink).ToArray();
+
             CommandOptions cmdLineOptions;
             if (args.Length > 0 && args.Any(s => s.Contains("gamevault://")) && !args[0].Contains("--uridata"))
             {
@@ -138,7 +143,7 @@ namespace gamevault
                     return;
                 }
 
-                PipeServiceHandler.SendMessage(cmdLineOptions.UriData, expectsResult: false).GetAwaiter().GetResult();
+                PipeServiceHandler.SendMessage(nexusLink ?? cmdLineOptions.UriData, expectsResult: false).GetAwaiter().GetResult();
                 Environment.Exit(1);
                 return;
             }

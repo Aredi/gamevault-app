@@ -112,7 +112,7 @@ namespace gamevault.Helper
         }
 
         /// <summary>"Pokémon Sword & Shield" → "pokemonswordandshield": accents taken off, then all but letters and digits.</summary>
-        private static string Simple(string name)
+        internal static string Simple(string name)
         {
             string plain = new string(name.Normalize(System.Text.NormalizationForm.FormD)
                 .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());

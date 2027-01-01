@@ -160,6 +160,50 @@ namespace gamevault
             }
         }
 
+        /// <summary>
+        /// Makes SanctuaryVault the program of "nxm://" links (Nexus Mods' "Slow download"), as Vortex and Mod Organizer
+        /// do; asked the first time a free account installs a Nexus Mods file.
+        /// </summary>
+        /// <returns>Whether the links come here (not on a Mac).</returns>
+        public static bool RegisterNexusLinks()
+        {
+            string executablePath = PlatformInfo.ExecutablePath;
+            if (string.IsNullOrEmpty(executablePath))
+                return false;
+            try
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    using var root = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.CurrentUser,
+                        Environment.Is64BitOperatingSystem ? Microsoft.Win32.RegistryView.Registry64 : Microsoft.Win32.RegistryView.Registry32);
+                    using var classes = root.OpenSubKey(@"Software\Classes", true)!;
+                    using var entry = classes.CreateSubKey("nxm");
+                    entry.SetValue("", "URL:NXM");
+                    entry.SetValue("URL Protocol", "");
+                    using var command = entry.CreateSubKey(@"shell\open\command");
+                    command.SetValue("", $"\"{executablePath}\" \"%1\"");
+                    return true;
+                }
+                if (OperatingSystem.IsLinux())
+                {
+                    string dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } xdg
+                        ? xdg
+                        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
+                    string applicationsDir = Path.Combine(dataHome, "applications");
+                    Directory.CreateDirectory(applicationsDir);
+                    File.WriteAllText(Path.Combine(applicationsDir, "sanctuaryvault-nxm.desktop"), DesktopEntry.Create(
+                        name: "SanctuaryVault (Nexus Mods)",
+                        exec: $"{DesktopEntry.Quote(executablePath)} %u",
+                        extra: "MimeType=x-scheme-handler/nxm;\nNoDisplay=true\n"));
+                    RunQuietly("xdg-mime", "default", "sanctuaryvault-nxm.desktop", "x-scheme-handler/nxm");
+                    RunQuietly("update-desktop-database", applicationsDir);
+                    return true;
+                }
+            }
+            catch (Exception ex) { Log.Ignored(ex); }
+            return false;
+        }
+
         private static void RunQuietly(string program, params string[] args)
         {
             try
@@ -343,6 +387,17 @@ namespace gamevault
                 return null;
 
             CommandOptions opts;
+
+            // A Nexus Mods file's "Slow download", handed over by the browser
+            if (message.StartsWith("nxm://", StringComparison.OrdinalIgnoreCase))
+            {
+                Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+                {
+                    try { await NexusSource.ReceivedAsync(message); }
+                    catch (Exception ex) { Log.Ignored(ex); }
+                });
+                return null;
+            }
 
             if (message.Equals("ShowMainWindow", StringComparison.OrdinalIgnoreCase))
             {

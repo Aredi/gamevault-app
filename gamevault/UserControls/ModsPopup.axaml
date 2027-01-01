@@ -5,7 +5,7 @@
              xmlns:h="clr-namespace:gamevault.Helper"
              x:Class="gamevault.UserControls.ModsPopup"
              Width="900" Height="640" Focusable="True">
-    <!-- The game's mods on GameBanana: the most downloaded first; the file for the game's version chosen -->
+    <!-- The game's mods on GameBanana (Thunderstore and Nexus Mods too for a PC game): the most downloaded first; the file for the game's version chosen -->
     <Border Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Line}" BorderThickness="1" CornerRadius="18">
         <Grid Margin="26,20,26,22" RowDefinitions="Auto,Auto,Auto,*" ColumnDefinitions="400,*">
             <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,Auto">
@@ -14,14 +14,16 @@
                     <Path Data="m11.25 4.75l-6.5 6.5m0-6.5l6.5 6.5" Stroke="{DynamicResource Brush.Foreground}" StrokeThickness="1.8" Fill="Transparent" Width="11" Height="11" Stretch="Uniform" />
                 </Button>
             </Grid>
-            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,12"
-                       Text="{l:T 'These mods come from GameBanana: players made them, SanctuaryVault did not test them. If the game no longer starts, turn the mod off or remove it on the game page.'}" />
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,12" Spacing="10">
+                <TextBlock x:Name="uiNotice" Classes="muted" FontSize="13" TextWrapping="Wrap" />
+                <StackPanel x:Name="uiSources" Orientation="Horizontal" />
+            </StackPanel>
             <TextBox Grid.Row="2" x:Name="uiSearch" Watermark="{l:T 'Search a mod'}" Margin="0,0,0,10" />
 
             <Grid Grid.Row="3" RowDefinitions="*,Auto">
                 <ListBox x:Name="uiList" Background="Transparent">
                     <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="h:GameBananaMod">
+                        <DataTemplate x:DataType="h:ModItem">
                             <Grid ColumnDefinitions="100,*" Margin="0,2">
                                 <Border CornerRadius="6" ClipToBounds="True" Width="100" Height="56" Background="{DynamicResource Brush.Surface}">
                                     <local:CacheImage UseUriSource="True" DoNotCache="True" Data="{Binding Image}" Stretch="UniformToFill" />
@@ -30,7 +32,7 @@
                                     <TextBlock FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" Text="{Binding Name}" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <TextBlock Classes="muted" FontSize="12" Text="{Binding CategoryName}" />
-                                        <TextBlock Classes="muted" FontSize="12" Text="{Binding Likes, StringFormat='♥ {0}'}" />
+                                        <TextBlock Classes="muted" FontSize="12" Text="{Binding Score}" />
                                         <TextBlock FontSize="12" Foreground="{DynamicResource Brush.Accent}" Text="{l:T 'Installed'}" IsVisible="{Binding Installed}" />
                                     </StackPanel>
                                 </StackPanel>
@@ -47,16 +49,25 @@
                     <StackPanel x:Name="uiDetail" Spacing="12" IsVisible="False">
                         <TextBlock x:Name="uiName" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock x:Name="uiDescription" FontSize="14" TextWrapping="Wrap" />
-                        <Button x:Name="uiPage" Classes="link" FontSize="12" Content="{l:T 'See it on GameBanana'}" Click="Page_Click" />
+                        <Button x:Name="uiPage" Classes="link" FontSize="12" Click="Page_Click" />
                         <TextBlock FontSize="13" FontWeight="SemiBold" Text="{l:T 'File'}" />
                         <ComboBox x:Name="uiFiles" HorizontalAlignment="Stretch">
                             <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="h:GameBananaFile">
+                                <DataTemplate x:DataType="h:ModFileItem">
                                     <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
                         <TextBlock x:Name="uiFileNote" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                        <!-- Nexus Mods gives its files with the player's own API key: asked once -->
+                        <StackPanel x:Name="uiNexusKey" Spacing="8" IsVisible="False">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Text="{l:T 'Nexus Mods gives its files with your own API key (free): copy it from the bottom of your account page, then paste it here.'}" />
+                            <TextBox x:Name="uiNexusKeyBox" PasswordChar="•" Watermark="{l:T 'Nexus Mods API key'}" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button Classes="action" Click="NexusKey_Click" Content="{l:T 'Save'}" />
+                                <Button Classes="link" FontSize="12" VerticalAlignment="Center" Click="NexusKeyPage_Click" Content="{l:T 'Get my key'}" />
+                            </StackPanel>
+                        </StackPanel>
                         <ProgressBar x:Name="uiProgress" Minimum="0" Maximum="1" IsVisible="False" />
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <Button x:Name="uiInstall" Classes="action" Click="Install_Click" Content="{l:T 'Install'}" />
